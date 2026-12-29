@@ -3,3 +3,9 @@
 !.env.example
 private/
 .DS_Store
+node_modules/
+dist/
+target/
+bin/
+obj/
+snapshots/

@@ -1,0 +1,52 @@
+[
+  {
+    "id": "cc-1950-5",
+    "jurisdiction": "US-CA",
+    "topic": "deposit",
+    "title": "California Civil Code § 1950.5",
+    "url": "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=CIV&sectionNum=1950.5.",
+    "excerpt": "Editorial paraphrase of subdivision (h)(1): Generally, within 21 calendar days after the tenant vacates, the landlord must furnish an itemized statement of deductions and return the remaining security deposit. Exceptions and additional documentation requirements can apply.",
+    "keywords": "return refund deductions cleaning itemized move out withheld wear damage money",
+    "reviewedOn": null
+  },
+  {
+    "id": "courts-deposits",
+    "jurisdiction": "US-CA",
+    "topic": "deposit",
+    "title": "California Courts · Security deposits",
+    "url": "https://selfhelp.courts.ca.gov/guide-security-deposits-california",
+    "excerpt": "Editorial paraphrase: Deductions may cover unpaid rent, cleaning to restore the original level of cleanliness, or repairs beyond ordinary wear and tear. The court guide describes what to do if the landlord does not return the deposit or the tenant disputes deductions.",
+    "keywords": "deposit return refund deduction cleaning wear damage small claims",
+    "reviewedOn": null
+  },
+  {
+    "id": "cc-1941-1",
+    "jurisdiction": "US-CA",
+    "topic": "repair",
+    "title": "California Civil Code § 1941.1",
+    "url": "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=CIV&sectionNum=1941.1.",
+    "excerpt": "Editorial paraphrase of subdivision (a): Basic habitability standards include effective weather protection, working plumbing and gas facilities, running hot and cold water, working heating and electrical equipment, and sanitary grounds and buildings.",
+    "keywords": "repairs heat heating water mold plumbing electricity leaks broken habitability",
+    "reviewedOn": null
+  },
+  {
+    "id": "in-contract-act",
+    "jurisdiction": "IN-MH",
+    "topic": "contract",
+    "title": "Indian Contract Act, 1872 · India Code · Statute",
+    "url": "https://www.indiacode.nic.in/handle/123456789/2187",
+    "excerpt": "Draft reference: See section 10 of the Indian Contract Act for which agreements are contracts.",
+    "keywords": "agreement contract consent consideration",
+    "reviewedOn": null
+  },
+  {
+    "id": "ca-1550",
+    "jurisdiction": "US-CA",
+    "topic": "contract",
+    "title": "California Civil Code § 1550 · California Legislature · Statute",
+    "url": "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=CIV&sectionNum=1550.",
+    "excerpt": "Draft reference: Section 1550 lists the elements essential to the existence of a contract.",
+    "keywords": "agreement contract consent consideration",
+    "reviewedOn": null
+  }
+]
