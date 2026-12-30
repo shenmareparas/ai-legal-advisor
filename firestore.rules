@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/files/{fileId} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function validFile() {
+        let f = request.resource.data;
+        return f.keys().hasOnly(['name','size','title','turn','created','chatId'])
+          && f.name is string && f.name.size() > 0 && f.name.size() <= 255
+          && f.size is int && f.size > 0 && f.size <= 4194304
+          && f.title is string && f.title.size() <= 100
+          && f.chatId is string && f.chatId.matches('[a-zA-Z0-9]{20}')
+          && f.created == request.time && f.turn is int && f.turn >= 0
+          && getAfter(/databases/$(database)/documents/users/$(uid)/chats/$(f.chatId)).data.turns.size() == f.turn + 1;
+      }
+      allow read, delete: if owner();
+      allow create: if owner() && validFile();
+      match /parts/{part} {
+        allow get, delete: if owner();
+        allow create: if owner() && part.matches('[0-5]')
+          && request.resource.data.keys().hasOnly(['data'])
+          && request.resource.data.data is bytes && request.resource.data.data.size() <= 786432
+          && existsAfter(/databases/$(database)/documents/users/$(uid)/files/$(fileId));
+      }
+    }
+    match /users/{uid}/chats/{chatId} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function valid() {
+        let chat = request.resource.data;
+        return chat.keys().hasOnly(['mode', 'jurisdiction', 'turns', 'updated', 'revision'])
+          && chat.mode in ['renter', 'contract', 'research']
+          && chat.jurisdiction in ['US-CA', 'IN-MH']
+          && chat.updated == request.time
+          && chat.revision is int
+          && chat.turns is list && chat.turns.size() > 0 && chat.turns.size() <= 100;
+      }
+      allow read, delete: if owner();
+      allow create: if owner() && valid() && request.resource.data.revision == 1;
+      allow update: if owner() && valid() && request.resource.data.revision == resource.data.revision + 1;
+    }
+  }
+}

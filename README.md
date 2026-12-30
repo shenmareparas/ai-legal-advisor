@@ -46,3 +46,43 @@ The root Dockerfile packages the web build with the API for Cloud Run. Build and
 push it to Artifact Registry and deploy privately with a Cloud Run service
 identity authorized for Vertex AI and the database connectivity in use. No live
 cloud deployment is provisioned by this repository.
+
+### Accounts and chat history
+
+Open `/login` to sign up, log in, or request a password reset through
+Firebase Authentication. Guest conversations stay in the current page.
+Signing in starts a fresh session and discards guest messages. Use the left sidebar to search, resume, or delete conversations. On small
+screens, open the sidebar with the menu button. Select **View profile** to
+edit your display name or log out. History loads 25 chats at a time. Searching
+reads all chats for the signed-in account and matches questions and replies. Each chat holds up to 100
+question and answer pairs, including source cards, subject to Firestore's
+document size limit. The app has no automatic chat expiration.
+
+The Firebase web configuration in `frontend/firebase-config.json` identifies
+the deployed project. Local development uses the same services by default.
+Use fictional test data or substitute a development project's web config.
+Never put service account credentials in the frontend.
+
+Cloud Firestore stores one document per conversation under
+`users/{uid}/chats/{chatId}`. The deployed `firestore.rules` restrict access to
+the signed-in owner and require a revision increment on updates. Publish rule
+changes separately in Firebase Console → Firestore Database → Rules.
+Cloud Run deployments only update the application. The questions endpoint
+still accepts guest requests and does not retrieve saved conversations.
+
+### Chat documents
+
+Signed-in users can drag files into chat or use **Attach**. Sending accepts
+up to three redacted PDFs, DOCX files or UTF-8 TXT files totaling 4 MiB.
+The browser reads the first 50 PDF pages at most. It sends up to 12,000
+characters shared across attachments with that message for topic and
+source matching. Images and scanned pages have no OCR. The catalog-only
+deployment does not generate document summaries.
+
+**Files** shows the active chat's documents. **View profile → All documents**
+lists every upload for the account. Deletion removes the original and its
+metadata from both views, retaining the conversation. Deleting a conversation
+also deletes its uploads. Firestore keeps metadata under
+`users/{uid}/files/{fileId}` with private 768 KiB binary chunks in `parts`.
+Upload writes commit together with the chat revision. The original file can
+be downloaded through the authenticated client without a public URL.

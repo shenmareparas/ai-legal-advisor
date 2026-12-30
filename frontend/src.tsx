@@ -1,9 +1,14 @@
 import React, { useState } from 'react'
+import { flushSync } from 'react-dom'
+import { Documents, FileList, ChatDocuments, Paperclip, sizeLabel, useDocuments } from './documents'
 import { createRoot } from 'react-dom/client'
 import './style.css'
+import { Account, AuthForm, Session } from './account'
+import type { SavedChat } from './history'
+import type { User } from 'firebase/auth'
 
 type Source = { title: string; jurisdiction: string; topic: string; url: string; excerpt: string; reviewedOn?: string }
-type Turn = { question: string; message: string; sources: Source[] }
+export type Turn = { question: string; message: string; sources: Source[] }
 const modes = [
   ['renter', 'Renter help', 'Deposits, repairs, and housing questions'],
   ['contract', 'Contract review', 'Understand a clause and its implications'],
@@ -38,6 +43,9 @@ function ThemePicker() {
 }
 
 const paths: Record<string,string> = {
+  panel:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM9 4v16',
+  plus:'M5 12h14M12 5v14',
+  close:'M6 6l12 12M18 6 6 18',
   scales:'M12 3v17M7 21h10M3 7l9-2 9 2M5 7l-4 8h8L5 7Zm14 0-4 8h8l-4-8ZM1 15q4 6 8 0m6 0q4 6 8 0',
   renter:'M3 10l9-7 9 7v11h-7v-7h-4v7H3Z',
   contract:'M5 2h10l4 4v16H5ZM14 2v5h5M9 11h6m-6 4h6m-6 4h3',
@@ -214,7 +222,13 @@ function Landing() {
     <header className="wrap">
       <Brand/>
       <nav><a href="#tools">Tools</a><a href="#how">How it works</a><a href="#faq">FAQ</a></nav>
-      <ThemePicker/><a className="primary" href="/chat">Open chat <Icon name="arrow"/></a>
+      <ThemePicker/>
+      <span className="session-slot">
+        <Session fallback={null}>{user =>
+          <a className="login-link" href={user ? "/chat?login" : "/login"}>{user ? "My chats" : "Log in"}</a>
+        }</Session>
+      </span>
+      <a className="primary" href="/chat">Open chat <Icon name="arrow"/></a>
     </header>
     <div className="stage">
       <Landscape/>
@@ -253,7 +267,7 @@ function Landing() {
       <div>{[
         ['Is this legal advice?', 'No. AI Legal Advisor provides legal information and can make mistakes. Verify the sources and consult a qualified lawyer for advice about your situation.'],
         ['Which laws can I search?', 'The collection covers selected rental and contract topics in California and contract law in India for Maharashtra. Coverage varies by topic.'],
-        ['Can I upload a contract?', 'You can paste a short, redacted clause into Contract review. File uploads are unavailable.']
+        ['Can I upload a contract?', 'Sign in and attach a redacted PDF, DOCX or TXT file. The chat uses up to 12,000 characters per message to find relevant sources. Scanned images require text recognition first.']
       ].map(([q,a])=><FAQItem key={q} question={q} answer={a}/>)}</div>
     </section>
   </main>
@@ -261,7 +275,7 @@ function Landing() {
   </>
 }
 
-function Chat() {
+function Chat({ user }: { user: User | null }) {
   const [mode, setMode] = useState(() => {
     const requested = new URLSearchParams(location.search).get('mode')
     return modes.find(([id]) => id === requested)?.[0] ?? 'renter'
@@ -269,51 +283,210 @@ function Chat() {
   const [jurisdiction, setJurisdiction] = useState('US-CA')
   const [draft, setDraft] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
-  const [pending, setPending] = useState('')
+  const [record, setRecord] = useState({id: '', revision: 0})
+  const documents = useDocuments(user)
+  const picker = React.useRef<HTMLInputElement>(null)
+  const [uploads, setUploads] = useState<File[]>([])
+  const [fileError, setFileError] = useState('')
+  const [over, setOver] = useState(false)
+  const [unsaved, setUnsaved] = useState(false)
   const [busy, setBusy] = useState(false)
+  function attach(list: FileList | null) {
+    if (!list?.length || busy || unsaved) return
+    const next = uploads.concat(Array.from(list))
+    if (!user) return setFileError('Log in to attach documents.')
+    if (next.some(file => !/\.(pdf|docx|txt)$/i.test(file.name) || !file.size || file.name.length > 255))
+      return setFileError('Choose a non-empty PDF, DOCX or TXT file. Names must be 255 characters or less.')
+    if (next.length > 3 || next.reduce((sum,file) => sum + file.size,0) > 4194304)
+      return setFileError('Attach up to 3 files totaling 4 MB per message.')
+    setFileError('')
+    setUploads(next)
+  }
+  async function persist(next: Turn[]) {
+    if (!user) return
+    try {
+      const {saveChat} = await import('./history')
+      setRecord(await saveChat(user, {...record, mode, jurisdiction, turns: next}, uploads))
+      setUploads([])
+      setUnsaved(false)
+    } catch { setUnsaved(true) }
+  }
+  const [failed, setFailed] = useState(false)
+  const [pending, setPending] = useState('')
   React.useEffect(() => {
     document.querySelector('.conversation article:last-child')?.scrollIntoView({block:'start'})
   }, [busy, turns])
   async function send(event: React.FormEvent) {
     event.preventDefault()
-    const question = draft.trim()
-    if (!question || busy) return
+    const question = draft.trim() || (uploads.length ? 'Find relevant sources for the attached documents.' : '')
+    if (!question || busy || unsaved || (user && turns.length >= 100)) return
+    setFailed(false)
     setPending(question)
     setBusy(true)
     setDraft('')
+    setFileError('')
+    let documentText = ''
+    if (uploads.length) {
+      try {
+        const extract = await import('./extract')
+        documentText = await extract.documentText(uploads)
+      } catch (error) {
+        setFileError(error instanceof Error ? error.message : 'Could not read the documents.')
+        setBusy(false)
+        setPending('')
+        setDraft(draft)
+        return
+      }
+    }
     try {
       const response = await fetch('/api/v1/questions', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode, jurisdiction, text: question, recentTurns: turns.slice(-4).map(turn => turn.question) }),
+        body: JSON.stringify({ mode, jurisdiction, text: question, documentText, recentTurns: turns.slice(-4).map(turn => turn.question) }),
       })
       if (!response.ok) throw new Error()
       const result = await response.json()
-      setTurns(previous => [...previous, { question, message: result.message, sources: result.sources }])
+      const next = [...turns, { question, message: result.message, sources: result.sources }]
+      setTurns(next)
+      setPending('')
+      await persist(next)
     } catch {
-      setTurns(previous => [...previous, { question, message: 'The service is unavailable. Please try again.', sources: [] }])
+      setFailed(true)
+      setDraft(question)
     } finally {
       setBusy(false)
     }
   }
+  const [drawer, setDrawer] = useState(() => !!user && matchMedia('(max-width:820px)').matches &&
+    new URLSearchParams(location.search).has('login'))
+  const [compact, setCompact] = useState(false)
+  const [mobile, setMobile] = useState(() => matchMedia('(max-width:820px)').matches)
+  const expanded = mobile ? drawer : !compact
+  const menu = React.useRef<HTMLButtonElement>(null)
+  const close = React.useRef<HTMLButtonElement>(null)
+  const swipe = React.useRef<{x:number; y:number; time:number; moving:boolean} | null>(null)
+  React.useEffect(() => {
+    const narrow = matchMedia('(max-width:820px)')
+    function resize() {
+      document.querySelector<HTMLDialogElement>('#sidebar dialog[open]')?.close()
+      setDrawer(false)
+      setMobile(narrow.matches)
+    }
+    narrow.addEventListener('change', resize)
+    return () => narrow.removeEventListener('change', resize)
+  }, [])
+  React.useEffect(() => {
+    if (!drawer) return
+    close.current?.focus({preventScroll:true})
+    return () => menu.current?.focus({preventScroll:true})
+  }, [drawer])
+  function toggleSidebar() {
+    if (mobile) setDrawer(!drawer)
+    else {
+      setCompact(!compact)
+      requestAnimationFrame(() => (compact ? close : menu).current?.focus({preventScroll:true}))
+    }
+  }
+  function finishSwipe(panel: HTMLElement, cancelled = false) {
+    const start = swipe.current
+    swipe.current = null
+    if (!start?.moving) return
+    const distance = -parseFloat(panel.style.getPropertyValue('--drag'))
+    panel.removeAttribute('data-dragging')
+    panel.style.removeProperty('--drag')
+    if (!cancelled && (distance > panel.clientWidth * .3 ||
+        (distance > 36 && distance / Math.max(performance.now() - start.time,1) > .5))) setDrawer(false)
+  }
+  function canLeave() {
+    return !(draft || uploads.length || unsaved) || confirm('Discard unsaved changes?')
+  }
   function reset() {
+    setDrawer(false)
+    setUploads([])
+    setFileError('')
+    setFailed(false)
+    setRecord({id: '', revision: 0})
+    setUnsaved(false)
     setTurns([])
     setDraft('')
   }
-  return <div className="workspace">
-    <aside>
-      <Brand/>
-      <button className="new" disabled={busy} onClick={reset}>＋ New chat</button>
-      <nav aria-label="Legal topics">{modes.map(([id, label, description]) =>
-        <button key={id} aria-pressed={mode === id} disabled={busy} onClick={() => { history.replaceState(null, '', '/chat?mode='+id); setMode(id); reset() }}>
-          <Icon name={id}/><div><strong>{label}</strong><small>{description}</small></div>
+  function openChat(chat: SavedChat) {
+    if (!canLeave()) return
+    reset()
+    setMode(chat.mode)
+    setJurisdiction(chat.jurisdiction)
+    setRecord({id: chat.id, revision: chat.revision})
+    setTurns(chat.turns)
+    history.replaceState(null, '', '/chat?mode='+chat.mode)
+  }
+  return <Documents.Provider value={documents}><div className="workspace" data-compact={compact} data-open={drawer} onDragOver={event => {
+    if (!event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    setOver(true)
+  }} onDragLeave={event => {
+    if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setOver(false)
+  }} onDrop={event => {
+    event.preventDefault()
+    setOver(false)
+    attach(event.dataTransfer.files)
+  }}>
+    {over && <div className="drop-zone"><Paperclip/>Drop PDF, DOCX or TXT files here</div>}
+    <div className="scrim" aria-hidden="true" onClick={() => setDrawer(false)}/>
+    <aside id="sidebar" inert={!expanded} aria-label="Chat sidebar"
+      onTouchStart={event => {
+        if (!drawer || event.touches.length !== 1 || (event.target as Element).closest('input,dialog')) return
+        const {clientX:x,clientY:y} = event.touches[0]
+        swipe.current = {x,y,time:performance.now(),moving:false}
+      }}
+      onTouchMove={event => {
+        const start = swipe.current
+        if (!start) return
+        const dx = event.touches[0].clientX - start.x
+        const dy = event.touches[0].clientY - start.y
+        if (!start.moving) {
+          if (Math.max(Math.abs(dx),Math.abs(dy)) < 10) return
+          if (dx >= 0 || Math.abs(dy) > -dx) {swipe.current = null; return}
+          start.moving = true
+          event.currentTarget.dataset.dragging = 'true'
+        }
+        event.currentTarget.style.setProperty('--drag', Math.min(0,dx)+'px')
+      }}
+      onTouchEnd={event => finishSwipe(event.currentTarget)}
+      onTouchCancel={event => finishSwipe(event.currentTarget,true)}
+      onKeyDown={event => {
+        if (drawer && event.key === 'Escape' && !event.currentTarget.querySelector('dialog[open]')) setDrawer(false)
+      }}>
+      <div className="sidebar-top">
+        <Brand/>
+        <button className="drawer-toggle" ref={close} aria-label={mobile ? 'Close sidebar' : 'Collapse sidebar'}
+          title={mobile ? 'Close sidebar' : 'Collapse sidebar'} onClick={toggleSidebar}><Icon name={mobile ? 'close' : 'panel'}/></button>
+      </div>
+      <button className="new" disabled={busy} onClick={() => {if (canLeave()) {reset(); document.getElementById('question')?.focus()}}}>
+        <Icon name="plus"/>New chat
+      </button>
+      <div className="topic-label">Legal topics</div>
+      <nav aria-label="Legal topics" style={{'--topic':modes.findIndex(([id]) => mode === id)} as React.CSSProperties}>{modes.map(([id, label, description]) =>
+        <button key={id} title={description} aria-pressed={mode === id} disabled={busy} onClick={() => {
+          if (!canLeave()) return
+          history.replaceState(null, '', '/chat?mode='+id)
+          setMode(id)
+          reset()
+        }}>
+          <Icon name={id}/>{label}
         </button>)}</nav>
-      <p className="aside-note">Legal information and research support. For advice about your situation, consult a qualified lawyer.</p>
+      <Account user={user} busy={busy} active={record.id} openChat={openChat} reset={reset}
+        hasDraft={!!draft || !!uploads.length || unsaved || (!user && turns.length > 0)}/>
     </aside>
-    <main>
-      <header><strong>Legal chat</strong><label><Icon name="pin"/><select aria-label="Jurisdiction" value={jurisdiction} disabled={busy}
-        onChange={event => { setJurisdiction(event.target.value); reset() }}>
+    <main inert={mobile && drawer}>
+      <header>
+        <button ref={menu} className="drawer-toggle" aria-expanded={expanded} aria-controls="sidebar"
+          aria-label="Open sidebar" title="Open sidebar" onClick={toggleSidebar}>
+          <Icon name="panel"/>
+        </button>
+        <strong>{modes.find(([id]) => id === mode)?.[1]}</strong><label><Icon name="pin"/><select aria-label="Jurisdiction" value={jurisdiction} disabled={busy}
+        onChange={event => { if (!canLeave()) return; setJurisdiction(event.target.value); reset() }}>
         <option value="US-CA">California, USA</option><option value="IN-MH">Maharashtra, India</option>
       </select></label>
+        {user && <ChatDocuments chatId={record.id} busy={busy}/>}
         <ThemePicker />
       </header>
       <div className="conversation" aria-live="polite">
@@ -325,6 +498,7 @@ function Chat() {
             <button key={example} onClick={() => { setDraft(example); document.getElementById('question')?.focus() }}>{example} <span aria-hidden="true">↗</span></button>)}</div>
         </section>}
         {turns.map((turn, index) => <article key={index}>
+          <FileList chatId={record.id} turn={index} busy={busy}/>
           <p className="question">{turn.question}</p>
           <div className="answer"><strong><Icon name="scales"/> AI Legal Advisor</strong>
             <p>{turn.message.split(/(\[\d+\])/).map((part, piece) => {
@@ -342,15 +516,32 @@ function Chat() {
               <summary>[{citation + 1}] {source.title}</summary>
               <p>{source.jurisdiction} · {source.reviewedOn ? 'Reviewed ' + source.reviewedOn : 'Review pending'}</p>
               {source.excerpt && <p>{source.excerpt}</p>}
-              <a href={source.url} target="_blank" rel="noreferrer">Open official source ↗</a>
+              <a href={/^https:\/\//i.test(source.url) ? source.url : undefined} target="_blank" rel="noreferrer">Open official source ↗</a>
             </details>)}
           </div>
         </article>)}
-        {busy && <article><p className="question">{pending}</p><p role="status">Looking for legal sources…</p></article>}
+        {busy && pending && <article><p className="question">{pending}</p><p role="status">Looking for legal sources…</p></article>}
       </div>
       <form onSubmit={send}>
+        {failed && <p role="alert">The service is unavailable. Please try again.</p>}
+        {unsaved && <p role="alert">Changes not saved. Check your connection or reopen the latest version in the sidebar. <button type="button" disabled={busy} onClick={async () => {
+          setBusy(true)
+          try { await persist(turns) } finally { setBusy(false) }
+        }}>Retry</button></p>}
+        {fileError && <p role="alert">{fileError} {!user && <a href="/login">Log in</a>}</p>}
         <label htmlFor="question">Your question</label>
-        <div className="composer"><textarea id="question" placeholder="Ask a legal question…" maxLength={3000}
+        <div className="composer">
+          {uploads.length > 0 && <div className="staged">
+            {uploads.map((file,index) => <div key={index}><Paperclip/><span>{file.name}</span><small>{sizeLabel(file.size)}</small>
+              <button type="button" aria-label={'Remove '+file.name} disabled={busy || unsaved} onClick={() => {
+                setUploads(uploads.filter((_,i) => i !== index)); setFileError('')
+              }}>×</button></div>)}
+            <small>Use redacted files. Up to 12,000 characters are sent for source matching.</small>
+          </div>}
+          <input ref={picker} type="file" hidden accept=".pdf,.docx,.txt" multiple onChange={e => {
+            attach(e.target.files); e.target.value = ''
+          }}/>
+          <textarea id="question" rows={1} disabled={busy || unsaved || (!!user && turns.length >= 100)} placeholder={user && turns.length >= 100 ? "Chat full. Start a new chat." : uploads.length ? "Ask about your documents…" : "Ask a legal question…"} maxLength={3000}
           onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault()
@@ -358,13 +549,55 @@ function Chat() {
             }
           }}
           value={draft} onChange={event => setDraft(event.target.value)} />
-          <button disabled={busy || !draft.trim()} type="submit" aria-label="Send question"><Icon name="up"/></button></div>
-        <small>Leave out names, addresses, and other identifying details.</small>
+          <div className="composer-tools">
+          <button className="attach" type="button" aria-label="Attach documents" title="Attach documents" disabled={busy || unsaved || turns.length >= 100}
+            onClick={() => user ? picker.current?.click() : setFileError('Log in to attach documents.')}>
+            <Paperclip/>Attach</button><span>PDF, DOCX, TXT · 4 MB</span>
+          <button disabled={busy || unsaved || (!draft.trim() && !uploads.length)} type="submit" aria-label="Send question"><Icon name="up"/></button></div></div>
+        <small>{user ? (busy ? (pending ? 'Working…' : 'Saving…') : unsaved ? 'Unsaved changes.' : 'Chats saved to your account.') : 'Guest chats aren’t saved.'} Leave out personal details. Consult a lawyer for legal advice.</small>
       </form>
     </main>
-  </div>
+  </div></Documents.Provider>
 }
 
-createRoot(document.getElementById('root')!).render(
-  location.pathname === '/chat' || location.pathname === '/chat/' ? <Chat /> : <Landing />
-)
+function App() {
+  const [path, setPath] = useState(() => location.pathname.replace(/\/$/, ''))
+  React.useEffect(() => {
+    function route() {
+      const next = location.pathname.replace(/\/$/, '')
+      if (next === path) return
+      const update = () => {
+        flushSync(() => setPath(next))
+        window.scrollTo({top:0, behavior:'instant'})
+      }
+      if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) update()
+      else document.startViewTransition(update)
+    }
+    function navigate(event: MouseEvent) {
+      if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]')
+      if (!link || link.target || link.origin !== location.origin || link.hash || link.hasAttribute('download')) return
+      if (!(path === '/chat' && link.pathname === '/' || path === '' && link.pathname === '/chat')) return
+      event.preventDefault()
+      history.pushState(null, '', link.href)
+      route()
+    }
+    document.addEventListener('click', navigate)
+    window.addEventListener('popstate', route)
+    return () => {
+      document.removeEventListener('click', navigate)
+      window.removeEventListener('popstate', route)
+    }
+  }, [path])
+  if (path === '/chat') return <Session>{user => <Chat user={user}/>}</Session>
+  if (path === '/login' || path === '/signup' || path === '/forgot-password') {
+    return <main className="auth-page">
+      <header><Brand/><ThemePicker/></header>
+      <div className="auth-art" aria-hidden="true"><JusticeIllustration/><Landscape/></div>
+      <AuthForm page={path === '/login' ? 'login' : path === '/signup' ? 'signup' : 'reset'}/>
+    </main>
+  }
+  return <Landing/>
+}
+
+createRoot(document.getElementById('root')!).render(<App/>)
