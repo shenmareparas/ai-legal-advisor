@@ -6,9 +6,9 @@ Read [project context](project%20context.md) before changing hosting. Production
 
 - Inspect `git status --short` first. Preserve uncommitted and untracked work.
 - Use Bun in frontend/, Java 21 and Maven 3.9 for Spring Boot, and .NET 10 for ingestion.
-- Build with `cd frontend && bun install --frozen-lockfile && bun --bun run build`.
+- In `frontend/`, run `bun install --frozen-lockfile`, `bun --bun run build` and `bun test build.test.ts` in order. Tests read the generated assets.
 - Run `mvn test` from the root for backend changes. Run `git diff --check` before delivery.
-- For local development run `PORT=8090 mvn spring-boot:run` and separately `cd frontend && bun --bun run dev`. Vite proxies API calls to port 8090.
+- Follow the [local startup instructions](../README.md#run-locally) for PowerShell or Bash. Vite proxies API calls to port 8090.
 - Local Firebase configuration points to the hosted project. Use a test project for isolated auth and storage work. Use fictional data and clean up temporary accounts and files.
 
 ## Product conventions
@@ -21,4 +21,7 @@ Read [project context](project%20context.md) before changing hosting. Production
 
 ## Operations
 
-Pass project and region explicitly to gcloud. Pushes to main deploy Firebase Hosting and the Cloud Run API independently. Firebase permissions are managed separately. Preserve unrelated DNS records and projects. Verify the live state after any operational change.
+- Use project `shenmareparas-legal-advisor` and region `asia-south1` explicitly for regional gcloud commands. Preserve unrelated DNS records and projects.
+- Check the [deployment path filters](../.github/workflows/deploy.yml) before pushing to `main`. Frontend and API changes deploy separately. Changes to both deploy Hosting first. Keep the API compatible with the frontend during rollout and rollback.
+- Documentation-only changes skip both deploy jobs. Workflow-only changes also skip deployment. Firestore rules, IAM and ingestion are managed separately.
+- After an operational change, check the affected job, live routes and serving revision. Use the [operations guide](project%20context.md#deployment-and-recovery) for rollback and Firebase troubleshooting. Test rollback with mocks to avoid interrupting live traffic.

@@ -2,17 +2,9 @@
 
 An early-stage project to help people understand legal questions and prepare for conversations with a qualified lawyer.
 
-## Proposed first milestone
+[Open the live app](https://legal.shenmareparas.tech) · [Deployment history](https://github.com/shenmareparas/ai-legal-advisor/actions/workflows/deploy.yml)
 
-- Ask which jurisdiction applies and what the user wants to understand.
-- Explain relevant legal concepts in plain language with links to official sources.
-- Flag missing facts and suggest questions to bring to a lawyer.
-
-## Development status
-
-Project initialized. The platform, AI provider, and supported jurisdictions are open decisions. Use fictional examples for development and keep personal legal documents out of version control.
-
-## Current build
+## Current coverage
 
 React and Bun provide the chat interface. The Spring Boot API handles follow-ups,
 routes by topic and jurisdiction, and returns citation cards. The bundled catalog
@@ -22,10 +14,31 @@ Unsupported combinations return a coverage message.
 
 ### Run locally
 
-Use Java 21, Maven 3.9, and Bun 1.5.0. In one terminal run
-`PORT=8090 mvn spring-boot:run`. In another, run
-`cd frontend && bun install --frozen-lockfile && bun --bun run dev`.
-The Vite development server proxies API calls to the backend.
+Install Java 21, Maven 3.9 and Bun 1.5.0. Start the API from the repository root in PowerShell.
+
+```powershell
+$env:PORT = '8090'
+mvn spring-boot:run
+```
+
+In Bash, use `PORT=8090 mvn spring-boot:run`. Start Vite in a second terminal from the repository root.
+
+```sh
+cd frontend
+bun install --frozen-lockfile
+bun --bun run dev
+```
+
+Open [localhost:5173](http://localhost:5173). Vite proxies `/api` to port 8090.
+The [local health endpoint](http://localhost:8090/api/v1/health) should return `UP`.
+
+**Local login and saved chats use production Firebase by default.** Use fictional data or a separate Firebase project for testing.
+
+### Run tests
+
+Run `mvn test` at the repository root. In `frontend/`, install dependencies as above,
+then run `bun --bun run build` followed by `bun test build.test.ts`.
+The frontend tests read the generated assets in `dist/` and check Firebase routing.
 
 ### Prepare the catalog and AI
 
@@ -44,22 +57,40 @@ shows catalog references.
 
 ### Production deployment
 
-Push to main to deploy https://legal.shenmareparas.tech via GitHub Actions.
-Changes in frontend/ or firebase.json publish frontend/dist to Firebase Hosting.
-Hosting forwards /api/** to Cloud Run in asia-south1 and serves index.html for
-client routes. Changes in src/, pom.xml, Dockerfile or .dockerignore rebuild
-only the API container. When both change, Hosting deploys first. Other files
-skip both jobs. Firestore rules and ingestion remain separate.
+The [production workflow](.github/workflows/deploy.yml) checks each push to `main` in GitHub Actions.
 
-Changes to .github/scripts/deploy-web.sh or deploy-api.sh also run the
-corresponding job. Queued jobs skip work superseded by newer component changes.
-The frontend checks the build and routing before publishing. The API runs
-Maven tests inside Docker. Failed post-release checks restore the previous
-Hosting version or route traffic to the previous Cloud Run revision.
-Check the Deploy
-production workflow for results. Revert the affected files on main to roll back.
-Google authentication uses workload identity federation restricted to this
-repository, workflow path and main push events. No service account key is needed.
+| Changed paths | Deployment |
+| --- | --- |
+| `frontend/**`, `firebase.json`, `.github/scripts/deploy-web.sh` | Publish `frontend/dist` to Firebase Hosting |
+| `src/**`, `pom.xml`, `Dockerfile`, `.dockerignore`, `.github/scripts/deploy-api.sh` | Build the API image and update Cloud Run in Mumbai |
+| Both groups | Deploy the frontend first, then the API if the frontend succeeds |
+| Other paths only | Skip both deployments, including for documentation-only pushes |
+
+Firebase Hosting forwards `/api/**` to Cloud Run and serves `index.html` for client routes.
+Firestore rules and ingestion have separate release processes. GitHub authenticates
+through Workload Identity Federation without a stored service account key.
+
+Each component has its own deployment queue. Jobs skip builds when a newer push
+has changed that component. GitHub Actions caches Bun packages and Docker layers,
+including Maven dependencies. Both jobs run their tests before publishing.
+
+After publishing, the frontend checks `/`, `/chat` and `/login` against the built HTML.
+The API checks health and the response to an empty question. If retries fail,
+the affected job attempts to restore its previous release and reports failure.
+Check the workflow logs and [live API health](https://legal.shenmareparas.tech/api/v1/health),
+then fix or revert the affected files on `main`.
+
+### Monitoring and costs
+
+[Cloud Monitoring](https://console.cloud.google.com/monitoring/uptime?project=shenmareparas-legal-advisor)
+checks the public API every 10 minutes from three regions. Two failed locations
+trigger an email alert. The monthly project budget sends alerts at ₹500, ₹900
+and ₹1,000. Spending can continue beyond the budget.
+
+Cloud Run can scale to zero. The service limit is three instances and the
+revision limit is two. Artifact Registry keeps the three newest matching image
+versions and schedules older ones for deletion. See the [operations guide](.agents/project%20context.md)
+for verification and recovery.
 
 ### Accounts and chat history
 
