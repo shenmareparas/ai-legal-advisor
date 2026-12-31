@@ -51,7 +51,12 @@ client routes. Changes in src/, pom.xml, Dockerfile or .dockerignore rebuild
 only the API container. When both change, Hosting deploys first. Other files
 skip both jobs. Firestore rules and ingestion remain separate.
 
-Each component builds the latest main when its job starts. Check the Deploy
+Changes to .github/scripts/deploy-web.sh or deploy-api.sh also run the
+corresponding job. Queued jobs skip work superseded by newer component changes.
+The frontend checks the build and routing before publishing. The API runs
+Maven tests inside Docker. Failed post-release checks restore the previous
+Hosting version or route traffic to the previous Cloud Run revision.
+Check the Deploy
 production workflow for results. Revert the affected files on main to roll back.
 Google authentication uses workload identity federation restricted to this
 repository, workflow path and main push events. No service account key is needed.

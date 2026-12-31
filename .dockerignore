@@ -1,4 +1,6 @@
 .git
+gha-creds-*.json
+frontend
 .env*
 frontend/node_modules
 frontend/dist

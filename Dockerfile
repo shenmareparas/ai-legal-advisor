@@ -1,8 +1,9 @@
 FROM maven:3.9-eclipse-temurin-21 AS java-build
 WORKDIR /app
 COPY pom.xml .
+RUN mvn -B -ntp dependency:go-offline
 COPY src ./src
-RUN mvn -B package
+RUN mvn -B -ntp package
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app

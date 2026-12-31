@@ -18,7 +18,7 @@ jobs:
       web: ${{ steps.diff.outputs.web }}
       api: ${{ steps.diff.outputs.api }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -31,10 +31,10 @@ jobs:
           else
             git ls-files > "$RUNNER_TEMP/files"
           fi
-          if grep -Eq '^(frontend/|firebase\.json$)' "$RUNNER_TEMP/files"; then
+          if grep -Eq '^(\.github/scripts/deploy-web\.sh$|frontend/|firebase\.json$)' "$RUNNER_TEMP/files"; then
             echo web=true >> "$GITHUB_OUTPUT"
           fi
-          if grep -Eq '^(src/|pom\.xml$|Dockerfile$|\.dockerignore$)' "$RUNNER_TEMP/files"; then
+          if grep -Eq '^(\.github/scripts/deploy-api\.sh$|src/|pom\.xml$|Dockerfile$|\.dockerignore$)' "$RUNNER_TEMP/files"; then
             echo api=true >> "$GITHUB_OUTPUT"
           fi
 
@@ -47,23 +47,43 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: main
+          fetch-depth: 0
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
+      - id: current
+        run: |
+          if git diff --quiet "$GITHUB_SHA" HEAD -- frontend firebase.json .github/scripts/deploy-web.sh; then
+            echo deploy=yes >> "$GITHUB_OUTPUT"
+          else
+            echo "Superseded by a newer frontend push"
+          fi
+      - if: steps.current.outputs.deploy == 'yes'
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
-      - working-directory: frontend
-        run: bun install --frozen-lockfile && bun --bun run build
-      - uses: actions/setup-node@v4
+      - if: steps.current.outputs.deploy == 'yes'
+        uses: actions/cache@v5
+        with:
+          path: ~/.bun/install/cache
+          key: bun-linux-1.5.0-${{ hashFiles('frontend/bun.lock') }}
+      - if: steps.current.outputs.deploy == 'yes'
+        working-directory: frontend
+        run: bun install --frozen-lockfile && bun --bun run build && bun test build.test.ts
+      - if: steps.current.outputs.deploy == 'yes'
+        uses: actions/setup-node@v6
         with:
           node-version: 22
-      - uses: google-github-actions/auth@v3
+      - if: steps.current.outputs.deploy == 'yes'
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ env.PROVIDER }}
           service_account: ${{ env.DEPLOYER }}
-      - run: npx --yes firebase-tools@15 deploy --only hosting --project "$PROJECT" --non-interactive
+      - if: steps.current.outputs.deploy == 'yes'
+        uses: google-github-actions/setup-gcloud@v3
+      - if: steps.current.outputs.deploy == 'yes'
+        run: bash .github/scripts/deploy-web.sh
 
   backend:
     needs: [changes, frontend]
@@ -74,22 +94,43 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: main
+          fetch-depth: 0
           persist-credentials: false
-      - name: Build and test API
+      - id: current
+        run: |
+          if git diff --quiet "$GITHUB_SHA" HEAD -- src pom.xml Dockerfile .dockerignore .github/scripts/deploy-api.sh; then
+            echo deploy=yes >> "$GITHUB_OUTPUT"
+          else
+            echo "Superseded by a newer backend push"
+          fi
+      - if: steps.current.outputs.deploy == 'yes'
+        name: Image tag
         run: |
           image="asia-south1-docker.pkg.dev/$PROJECT/cloud-run-source-deploy/legal-advisor:$(git rev-parse HEAD)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          docker build -t "$image" .
+
           echo "IMAGE=$image" >> "$GITHUB_ENV"
-      - uses: google-github-actions/auth@v3
+      - if: steps.current.outputs.deploy == 'yes'
+        uses: docker/setup-buildx-action@v3
+      - if: steps.current.outputs.deploy == 'yes'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha,scope=advisor-api
+          cache-to: type=gha,mode=max,scope=advisor-api
+      - if: steps.current.outputs.deploy == 'yes'
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ env.PROVIDER }}
           service_account: ${{ env.DEPLOYER }}
-      - uses: google-github-actions/setup-gcloud@v3
-      - run: |
+      - if: steps.current.outputs.deploy == 'yes'
+        uses: google-github-actions/setup-gcloud@v3
+      - if: steps.current.outputs.deploy == 'yes'
+        run: |
           gcloud auth configure-docker asia-south1-docker.pkg.dev --quiet
           docker push "$IMAGE"
-          gcloud run services update legal-advisor --project="$PROJECT" --region=asia-south1 --image="$IMAGE" --quiet
-          curl -fsS --retry 4 https://legal.shenmareparas.tech/api/v1/health | grep -qx UP
+          bash .github/scripts/deploy-api.sh
