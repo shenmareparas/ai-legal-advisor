@@ -1,5 +1,10 @@
 # AI Legal Advisor project context
 
+## Production
+
+Resumed on 2026-12-31. See README.md for split deployment from main.
+The shutdown snapshot and recovery commands below are historical.
+
 ## Shutdown snapshot
 
 Paused at the user's request. Cloud Run was set to manual scaling with zero instances. All tested app URLs returned HTTP 503. No Cloud Run jobs or ongoing regional builds were listed. Email authentication was disabled and a deny-all client ruleset was deployed to Firestore. Accounts, chats, files, images, DNS and deployment history are retained. Billing remains linked and storage can still incur charges.

@@ -1,6 +1,6 @@
 # AI Legal Advisor agent guide
 
-Read [project context](project%20context.md) before changing hosting. Keep the project paused until the user asks to resume. Cloud Run, Firebase Authentication and Firestore access are independent.
+Read [project context](project%20context.md) before changing hosting. Production resumed at the user's request. Cloud Run, Firebase Authentication and Firestore access are independent.
 
 ## Development
 
@@ -21,4 +21,4 @@ Read [project context](project%20context.md) before changing hosting. Keep the p
 
 ## Operations
 
-Pass project and region explicitly to gcloud. The root Dockerfile deploys frontend and API together. Firebase permissions are managed separately. Preserve unrelated DNS records and projects. Verify the live state after any operational change.
+Pass project and region explicitly to gcloud. Pushes to main deploy Firebase Hosting and the Cloud Run API independently. Firebase permissions are managed separately. Preserve unrelated DNS records and projects. Verify the live state after any operational change.

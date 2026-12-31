@@ -42,10 +42,19 @@ supply Application Default Credentials to enable generated explanations for
 reviewed sources. With no model configuration or with draft entries, the chat
 shows catalog references.
 
-The root Dockerfile packages the web build with the API for Cloud Run. Build and
-push it to Artifact Registry and deploy privately with a Cloud Run service
-identity authorized for Vertex AI and the database connectivity in use. No live
-cloud deployment is provisioned by this repository.
+### Production deployment
+
+Push to main to deploy https://legal.shenmareparas.tech via GitHub Actions.
+Changes in frontend/ or firebase.json publish frontend/dist to Firebase Hosting.
+Hosting forwards /api/** to Cloud Run in asia-south1 and serves index.html for
+client routes. Changes in src/, pom.xml, Dockerfile or .dockerignore rebuild
+only the API container. When both change, Hosting deploys first. Other files
+skip both jobs. Firestore rules and ingestion remain separate.
+
+Each component builds the latest main when its job starts. Check the Deploy
+production workflow for results. Revert the affected files on main to roll back.
+Google authentication uses workload identity federation restricted to this
+repository, workflow path and main push events. No service account key is needed.
 
 ### Accounts and chat history
 
