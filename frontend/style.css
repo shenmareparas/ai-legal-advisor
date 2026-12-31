@@ -588,3 +588,18 @@ aside .account-trigger{min-height:44px}
 @media(max-width:370px){
   .composer-tools>span,.workspace header label:first-of-type svg{display:none}
 }
+
+.backend-banner {
+  background:light-dark(#fff0cb,#493416);
+  color:light-dark(#704000,#ffe3a6);
+  padding:7px 12px;
+  text-align:center;
+  font-size:14px;
+  font-weight:600;
+}
+#root:has(> .backend-banner + .workspace) {
+  display:grid;
+  height:100dvh;
+  grid-template-rows:auto minmax(0,1fr);
+}
+.backend-banner + .workspace{height:auto;min-width:0}

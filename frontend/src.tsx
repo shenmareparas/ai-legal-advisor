@@ -600,4 +600,41 @@ function App() {
   return <Landing/>
 }
 
-createRoot(document.getElementById('root')!).render(<App/>)
+function BackendBanner() {
+  const [unavailable, setUnavailable] = useState(false)
+
+  React.useEffect(() => {
+    let stopped = false
+    let retry: number
+    const controller = new AbortController()
+
+    async function check() {
+      let healthy = false
+      try {
+        const response = await fetch('/api/v1/health', {
+          cache: 'no-store',
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])
+        })
+        healthy = response.ok && await response.text() === 'UP'
+      } catch {
+        // Network failures and timeouts both mean the API is unreachable.
+      }
+      if (stopped) return
+      setUnavailable(!healthy)
+      retry = window.setTimeout(check, healthy ? 30000 : 5000)
+    }
+
+    check()
+    return () => {
+      stopped = true
+      controller.abort()
+      window.clearTimeout(retry)
+    }
+  }, [])
+
+  return unavailable ? <div className="backend-banner" role="status">
+    Can’t reach the backend. Retrying automatically…
+  </div> : null
+}
+
+createRoot(document.getElementById('root')!).render(<><BackendBanner/><App/></>)

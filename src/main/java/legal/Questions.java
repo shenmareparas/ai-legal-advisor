@@ -19,6 +19,11 @@ class Questions {
         this.vertex = vertex;
     }
 
+    @GetMapping("/health")
+    String health() {
+        return "UP";
+    }
+
     @PostMapping("/questions")
     Reply answer(@RequestBody Request request) {
         if (request.documentText() != null && request.documentText().length() > 12000) {
