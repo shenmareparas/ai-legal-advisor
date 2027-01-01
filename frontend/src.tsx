@@ -47,6 +47,10 @@ function ThemePicker() {
 }
 
 const paths: Record<string,string> = {
+  edit:'M14 5l5 5M4 16 17 3a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20l-5 1z',
+  history:'M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l4 2',
+  temporary:'M20 7a9 9 0 0 1-10 14l-7 1 2-6a9 9 0 0 1 0-8M8 5l1-1m4-1h1m3 1 1 1',
+  download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   panel:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM9 4v16',
   plus:'M5 12h14M12 5v14',
   close:'M6 6l12 12M18 6 6 18',
@@ -183,6 +187,7 @@ function Footer() {
         <div>
           <h3>Explore</h3>
           <a href="#tools">All tools</a>
+          <a href="#features">Chat features</a>
           <a href="#how">How it works</a>
           <a href="#faq">Common questions</a>
         </div>
@@ -217,6 +222,42 @@ function FAQItem({question, answer}: {question: string; answer: string}) {
   </div>
 }
 
+const chatFeatures = [
+  ['research', 'Check a citation', 'Read the excerpt and review status, then follow the link to the court or legislature that published the source.'],
+  ['edit', 'Refine a question', 'Ask a follow-up or edit an earlier question. Editing a saved chat creates a separate conversation and preserves the original.'],
+  ['download', 'Take a copy with you', 'Copy an answer with its citations, download the conversation as text or save a PDF from the print dialog.'],
+  ['contract', 'Look up a clause', 'Sign in to attach up to three redacted PDF, DOCX or TXT files totaling 4 MB. Chat uses the text to find relevant sources.'],
+  ['history', 'Pick up where you left off', 'Search saved questions and replies across devices. Reopen a chat or manage uploaded files from your profile.'],
+  ['temporary', 'Keep a chat temporary', 'Chat as a guest or turn on Temporary chat when signed in. Your messages and attachments stay out of saved history.'],
+]
+
+function FeatureGuide() {
+  return <section id="features" className="feature-guide" aria-labelledby="features-title">
+    <div className="wrap block">
+      <div className="eyebrow">Chat features</div>
+      <h2 id="features-title">From your first question to a copy you can keep</h2>
+      <div className="feature-grid">{chatFeatures.map(([icon,title,description]) =>
+        <div key={icon}>
+          <Icon name={icon}/>
+          <h3>{title}</h3>
+          <p>{description}</p>
+        </div>)}</div>
+      <div className="source-options">
+        <div>
+          <h3>Choose your answer source</h3>
+          <p>Open <strong>Catalog</strong> beside the attachment button. Catalog search is the default and works without an AI model.</p>
+          <a href="/chat?mode=research">Search the catalog <Icon name="arrow"/></a>
+        </div>
+        <div>
+          <strong>Optional AI connections</strong>
+          <p>Ollama requires running the app on your computer. Gemini requires a configured Google Cloud connection. Neither is active on this site.</p>
+          <p>Models can rank draft references. Streamed explanations require reviewed excerpts. You can stop a response and revise your question.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+}
+
 function Landing() {
   React.useLayoutEffect(() => {
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({behavior:'instant'})
@@ -225,7 +266,7 @@ function Landing() {
   <main className="landing" id="top">
     <header className="wrap">
       <Brand/>
-      <nav><a href="#tools">Tools</a><a href="#how">How it works</a><a href="#faq">FAQ</a></nav>
+      <nav><a href="#tools">Topics</a><a href="#features">Features</a><a href="#how">How it works</a><a href="#faq">FAQ</a></nav>
       <ThemePicker/>
       <span className="session-slot">
         <Session fallback={null}>{user =>
@@ -238,11 +279,11 @@ function Landing() {
       <Landscape/>
       <div className="hero wrap">
         <section>
-          <div className="eyebrow">AI-powered legal research</div>
-          <h1>Legal answers,<br/><em>in plain English.</em></h1>
-          <p>Ask about a rental deposit, unpack a contract, or find a law. Check the original sources behind each answer.</p>
-          <div className="actions"><a className="primary" href="/chat">Ask a question <Icon name="arrow"/></a><a href="#how">How it works ↓</a></div>
-          <small><Icon name="pin"/> Made for the USA and India</small>
+          <div className="eyebrow">Rental and contract research</div>
+          <h1>Legal questions,<br/><em>official sources.</em></h1>
+          <p>Ask about a deposit or a contract clause. Check the sources, refine your question and take a copy of the conversation to your lawyer.</p>
+          <div className="actions"><a className="primary" href="/chat">Ask a question <Icon name="arrow"/></a><a href="#features">Explore features ↓</a></div>
+          <small><Icon name="pin"/> California, USA · Maharashtra, India</small>
         </section>
         <JusticeIllustration/>
       </div>
@@ -253,9 +294,10 @@ function Landing() {
       <div className="topics">{modes.map(([id,label],i)=>
         <a key={id} href={'/chat?mode='+id}>
           <Icon name={id}/><span>↗</span><h3>{label}</h3>
-          <p>{['Compare deposit deductions with court guidance or look up repair responsibilities.', 'Break down a clause and identify questions to ask before signing.', 'Find relevant statutes, read excerpts and open the original text.'][i]}</p>
+          <p>{['Compare deposit deductions with court guidance or look up repair responsibilities.', 'Paste a clause or attach a redacted agreement to look up related contract law.', 'Find relevant statutes, read excerpts and open the original text.'][i]}</p>
         </a>)}</div>
     </section>
+    <FeatureGuide/>
     <section id="how" className="block wrap split">
       <div><div className="eyebrow">Try an example</div>
         <h2>How it works</h2>
@@ -271,6 +313,10 @@ function Landing() {
       <div>{[
         ['Is this legal advice?', 'No. AI Legal Advisor provides legal information and can make mistakes. Verify the sources and consult a qualified lawyer for advice about your situation.'],
         ['Which laws can I search?', 'The collection covers selected rental and contract topics in California and contract law in India for Maharashtra. Coverage varies by topic.'],
+        ['Do I need an account?', 'Guests can search, edit questions and export a chat. Sign in with email and password to save conversations or attach files. Google sign-in also requires the site administrator to enable it. You can edit your display name or log out from View profile.'],
+        ['What happens to a temporary chat?', 'The service still processes your questions and any extracted text. Temporary chats and files are not saved to your account. Leaving the page can clear them. Copies you download or print remain yours.'],
+        ['Can I delete saved files and chats?', 'Open a chat to manage its files, or go to View profile → All documents. Removing a file keeps the conversation. Deleting a saved conversation removes its uploads too.'],
+        ['Can I use dark mode?', 'Use the theme button in the header to choose light, dark or your device’s setting.'],
         ['Can I upload a contract?', 'Sign in and attach a redacted PDF, DOCX or TXT file. The chat uses up to 12,000 characters per message to find relevant sources. Scanned images require text recognition first.']
       ].map(([q,a])=><FAQItem key={q} question={q} answer={a}/>)}</div>
     </section>
