@@ -658,6 +658,8 @@ aside .account-trigger{min-height:44px}
 .answer-tools{margin-top:6px}
 .editing-note{background:var(--wash);padding:10px 14px;border-radius:16px;margin-bottom:8px;line-height:1.45}
 .editing-note button{flex-shrink:0}
+.google-connection{margin:18px 0;padding:16px 0;border-block:1px solid var(--line);overflow-wrap:anywhere}
+.google-connection p{margin:6px 0 12px;font-size:14px;line-height:1.5}
 .google-login:hover,.chat-tools>button:hover,.edit-question button:hover,.answer-tools button:hover{background:var(--wash)}
 .export-dialog>button+button{margin-top:10px}
 .feature-guide .review-trigger{display:block;margin:-20px 0 40px;background:var(--button);color:var(--card);font-weight:600;padding:13px 21px;border-radius:28px}

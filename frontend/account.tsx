@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { initializeApp } from 'firebase/app'
+import { linkWithPopup, reload } from 'firebase/auth'
 import { createUserWithEmailAndPassword, getAuth, GoogleAuthProvider, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut, updateProfile, type User } from 'firebase/auth'
 import { FileList } from './documents'
 import config from './firebase-config.json'
@@ -9,6 +10,34 @@ const app = initializeApp(config)
 const auth = getAuth(app)
 let authReady = false
 const History = React.lazy(() => import('./history'))
+
+function googleProvider() {
+  const provider = new GoogleAuthProvider()
+  provider.setCustomParameters({prompt: 'select_account'})
+  return provider
+}
+
+function googleMessage(error: unknown, linking = false) {
+  switch ((error as {code?: string})?.code) {
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request': return 'Google sign-in cancelled.'
+    case 'auth/popup-blocked': return 'Allow pop-ups for this site and try again.'
+    case 'auth/network-request-failed': return 'Check your connection and try again.'
+    case 'auth/requires-recent-login': return 'Log in again before linking Google.'
+    case 'auth/unauthorized-domain':
+    case 'auth/operation-not-allowed': return 'Google sign-in is unavailable on this site. Use email instead.'
+    case 'auth/credential-already-in-use':
+    case 'auth/email-already-in-use':
+    case 'auth/account-exists-with-different-credential':
+      return linking ? 'That Google account belongs to another account. Choose a different one.'
+        : 'Log in with your existing method, then select Link Google account in your profile.'
+    default: return linking ? 'Could not link Google. Try again.' : 'Google sign-in failed. Try again or use email.'
+  }
+}
+
+function googleIdentity(user: User) {
+  return user.providerData.find(provider => provider.providerId === GoogleAuthProvider.PROVIDER_ID)
+}
 
 export function Session({children, fallback = <p className="loading">Opening chat…</p>}: {
   children: (user: User | null) => React.ReactNode
@@ -38,6 +67,26 @@ function Profile({user, busy, hasDraft}: Pick<Props, 'user' | 'busy' | 'hasDraft
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
   const [admin, setAdmin] = useState(false)
+  const [linked, setLinked] = useState(() => user && googleIdentity(user))
+  const [linking, setLinking] = useState(false)
+  async function linkGoogle() {
+    if (!user || linking || linked || auth.currentUser?.uid !== user.uid) return
+    setLinking(true)
+    setNotice('')
+    try {
+      const result = await linkWithPopup(user, googleProvider())
+      setLinked(googleIdentity(result.user))
+      setName(result.user.displayName ?? '')
+      setNotice('Google linked. You can now log in with either method.')
+    } catch (error) {
+      if ((error as {code?: string})?.code === 'auth/provider-already-linked') {
+        try {
+          await reload(user)
+          setLinked(googleIdentity(user))
+        } catch { setNotice('Reopen the app to refresh your sign-in methods.') }
+      } else setNotice(googleMessage(error, true))
+    } finally { setLinking(false) }
+  }
   useEffect(()=>{
     if (user) user.getIdTokenResult().then(token=>setAdmin(token.claims.admin===true)).catch(()=>setAdmin(false))
   },[user])
@@ -77,12 +126,13 @@ function Profile({user, busy, hasDraft}: Pick<Props, 'user' | 'busy' | 'hasDraft
       {avatar}<span><strong>{label}</strong><small>View profile</small></span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6"/></svg>
     </button>
     <dialog className="account" ref={dialog} aria-labelledby="profile-title" onCancel={event => {
-      if (editing) {
+      if (linking) event.preventDefault()
+      else if (editing) {
         event.preventDefault()
         if (!saving) cancelEditing()
       }
     }}>
-      <button className="close" aria-label="Close profile" disabled={saving} onClick={() => dialog.current?.close()}>×</button>
+      <button className="close" aria-label="Close profile" disabled={saving || linking} onClick={() => dialog.current?.close()}>×</button>
       <h2 id="profile-title">Your profile</h2>
       <div className="identity">
         {avatar}
@@ -103,7 +153,7 @@ function Profile({user, busy, hasDraft}: Pick<Props, 'user' | 'busy' | 'hasDraft
           ) : (
             <div className="name-row">
               <strong>{label}</strong>
-              <button className="edit-name" ref={editButton} aria-label="Edit display name" onClick={() => {
+              <button className="edit-name" disabled={linking} ref={editButton} aria-label="Edit display name" onClick={() => {
                 setDraft(name)
                 setNotice('')
                 setEditing(true)
@@ -120,11 +170,20 @@ function Profile({user, busy, hasDraft}: Pick<Props, 'user' | 'busy' | 'hasDraft
           {notice && <p role="status">{notice}</p>}
         </div>
       </div>
+      <section className="google-connection" aria-label="Google sign-in">
+        {linked ? <><strong>Google linked</strong><p>{linked.email}</p></> : <>
+          <strong>Google sign-in</strong>
+          <p>Choose a Google account you own. It will have access to your chats, cases and files. You can still use your password.</p>
+          <button className="google-login" disabled={busy || editing || linking} onClick={linkGoogle}>
+            {linking ? 'Linking…' : 'Link Google account'}
+          </button>
+        </>}
+      </section>
       <FileList busy={busy}/>
       {admin && <a href="/admin" onClick={event=>{
         if (busy || (hasDraft && !confirm('Leave this chat and discard unsaved changes?'))) event.preventDefault()
       }}>Administration →</a>}
-      <button className="logout" disabled={busy || saving} onClick={() => {
+      <button className="logout" disabled={busy || saving || linking} onClick={() => {
         if (!hasDraft || confirm('Log out and discard unsaved changes?')) {
           signOut(auth).catch(() => setNotice('Unable to log out. Try again.'))
         }
@@ -171,17 +230,9 @@ export function AuthForm({page}: {page: 'login' | 'signup' | 'reset'}) {
     setWaiting(true)
     setNotice('')
     try {
-      const provider = new GoogleAuthProvider()
-      provider.setCustomParameters({prompt: 'select_account'})
-      await signInWithPopup(auth, provider)
+      await signInWithPopup(auth, googleProvider())
     } catch (error) {
-      const code = (error as {code?: string}).code
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return
-      setNotice(code === 'auth/popup-blocked' ? 'Allow pop-ups for this site and try again.' :
-        code === 'auth/account-exists-with-different-credential' ? 'Use your existing sign-in method for this email.' :
-        code === 'auth/unauthorized-domain' || code === 'auth/operation-not-allowed'
-          ? 'Google sign-in is not enabled for this site. Use email instead.'
-          : 'Google sign-in failed. Try again or use email.')
+      setNotice(googleMessage(error))
     } finally { setWaiting(false) }
   }
 

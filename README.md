@@ -193,7 +193,10 @@ for verification and recovery.
 
 Open `/login` to sign up, log in, or request a password reset through
 Firebase Authentication. **Continue with Google** uses a Firebase popup on
-both login and signup. For a new environment, enable Google in Authentication
+  both login and signup. Existing users can log in with their password, open
+  **View profile** and choose **Link Google account** to keep the same user ID,
+  chats, cases and files. Separate accounts are never merged by this control.
+  For a new environment, enable Google in Authentication
 under Sign-in method, choose the support email and authorize the application
 domain. For local testing, verify that `localhost` is authorized in that Firebase
 project. Email and password sign-in remain available.
