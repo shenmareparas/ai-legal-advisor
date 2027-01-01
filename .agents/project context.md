@@ -1,5 +1,11 @@
 # AI Legal Advisor project context
 
+## Feature availability
+
+Catalog search is the default. The backend supports local Ollama discovery and optional Gemini streaming. The chat interface supports temporary conversations, question editing, copying and exports. Google sign-in depends on Firebase provider settings.
+
+The [README](../README.md#release-status) lists verification steps. Automated tests simulate model responses. Verify live inference, Google popup sign-in and browser exports separately. A successful deployment does not enable paid services or change Firebase provider settings.
+
 ## Production
 
 Production resumed on 2026-12-31. The [README](../README.md) describes the current release process. [PROJECT.md](../PROJECT.md) contains design proposals. Check the [latest deployment](https://github.com/shenmareparas/ai-legal-advisor/actions/workflows/deploy.yml) before assuming a particular revision is serving traffic.
@@ -15,7 +21,26 @@ Production resumed on 2026-12-31. The [README](../README.md) describes the curre
 | DNS | Vercel DNS, legal CNAME to Firebase Hosting. No Vercel app deployment. |
 | Firestore | (default) in asia-south1 |
 
-## Architecture
+## Code map
+
+| Path | Responsibility |
+| --- | --- |
+| [Questions.java](../src/main/java/legal/Questions.java) | Validate inputs, route by jurisdiction and topic, and serve catalog or streaming requests |
+| [Catalog.java](../src/main/java/legal/Catalog.java) | Rank up to four matching entries from the bundled JSON or PostgreSQL |
+| [Models.java](../src/main/java/legal/Models.java) | Discover local Ollama models and parse Ollama or Vertex AI responses. Replaces the former Vertex-only class |
+| [Evidence.java](../src/main/java/legal/Evidence.java) | Restrict draft results to catalog titles and check reviewed source IDs and quoted passages before publishing claims |
+| [connection.tsx](../frontend/connection.tsx) and [stream.ts](../frontend/stream.ts) | Select a provider, handle progress and return completed answers |
+| [conversation.ts](../frontend/conversation.ts) and [chat-tools.tsx](../frontend/chat-tools.tsx) | Decide when to save, select earlier turns for edits, and format copies, downloads and print output |
+
+### Request and storage boundaries
+
+- Catalog search uses `POST /api/v1/questions`. Provider discovery uses `GET /api/v1/models`. Model requests use `POST /api/v1/questions/stream` and receive newline-delimited JSON with progress frames followed by a result. Incomplete streams should never be persisted as finished answers.
+- The [local Spring profile](../src/main/resources/application-local.properties) binds the API to loopback. Ollama runs on the backend computer at `127.0.0.1:11434`. Cloud Run disables the connector. A deployed browser session cannot connect to a visitor's Ollama installation through this API.
+- Gemini uses backend credentials. A configured model name does not prove access. The API can send the current question, up to four prior questions, extracted document text and the retrieved entries to the chosen model. Draft references can still incur model usage for ranking.
+- Temporary mode controls Firestore writes. Authentication, history reads and provider requests can still use the network. Opening a saved chat restores catalog mode and enables saving. Exported copies remain outside the app's deletion controls.
+- Saved edits create a new conversation with the earlier turns. Original attachments stay with the original chat. Guest and temporary edits replace the edited exchange and later turns after confirmation and a completed response.
+
+## Deployed architecture
 
 - Firebase Hosting serves the React/Vite build. [firebase.json](../firebase.json) applies the API rewrite before the SPA fallback. The root Dockerfile packages only Spring Boot. The public API exposes `GET /api/v1/health` and `POST /api/v1/questions`.
 - frontend/src.tsx handles chat and routing. account.tsx manages Firebase Auth and profiles. history.tsx manages saved conversations. documents.tsx, files.ts and extract.ts handle uploads.

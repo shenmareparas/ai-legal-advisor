@@ -14,7 +14,27 @@ import java.util.List;
 @Component
 class Catalog {
     record Source(String id, String jurisdiction, String topic, String title, String url,
-                  String excerpt, String keywords, String reviewedOn) {}
+                  String excerpt, String keywords, String reviewedOn) {
+        boolean reviewed() {
+            try {
+                return reviewedOn != null && !java.time.LocalDate.parse(reviewedOn).isAfter(java.time.LocalDate.now())
+                    && excerpt != null && !excerpt.isBlank() && id != null && !id.isBlank()
+                    && url != null && url.startsWith("https://");
+            } catch (java.time.DateTimeException invalid) {
+                return false;
+            }
+        }
+
+        int relevance(java.util.Set<String> terms) {
+            var words = tokens(title + " " + keywords + " " + excerpt);
+            return (int) terms.stream().filter(words::contains).count();
+        }
+    }
+
+    private static java.util.Set<String> tokens(String text) {
+        return java.util.Arrays.stream(text.toLowerCase(java.util.Locale.ROOT).split("[^a-z0-9]+"))
+            .filter(word -> word.length() > 2).collect(java.util.stream.Collectors.toSet());
+    }
 
     private final List<Source> bundled;
     private final String database = System.getenv("DATABASE_URL");
@@ -37,7 +57,7 @@ class Catalog {
 
     private void importSources() throws SQLException {
         if (database == null) throw new IllegalStateException("DATABASE_URL is required for import");
-        if (bundled.stream().anyMatch(source -> source.reviewedOn() == null)) {
+        if (bundled.stream().anyMatch(source -> !source.reviewed())) {
             throw new IllegalStateException("Review and date all source entries before importing");
         }
         try (var connection = connect(); var sql = connection.createStatement()) {
@@ -70,9 +90,13 @@ class Catalog {
 
     List<Source> find(String jurisdiction, String topic, String question) throws SQLException {
         if (database == null) {
+            var terms = tokens(question);
             return bundled.stream()
                 .filter(source -> source.jurisdiction().equals(jurisdiction) && source.topic().equals(topic))
-                .toList();
+                .sorted(java.util.Comparator.comparing(Source::reviewed).reversed()
+                    .thenComparing(java.util.Comparator.comparingInt((Source s) -> s.relevance(terms)).reversed())
+                    .thenComparing(Source::id))
+                .limit(4).toList();
         }
         try (var connection = connect(); var query = connection.prepareStatement("""
             SELECT *, ts_rank(to_tsvector('english', title || ' ' || keywords || ' ' || excerpt),

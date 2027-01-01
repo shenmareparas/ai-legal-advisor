@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { initializeApp } from 'firebase/app'
-import { createUserWithEmailAndPassword, getAuth, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updateProfile, type User } from 'firebase/auth'
+import { createUserWithEmailAndPassword, getAuth, GoogleAuthProvider, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut, updateProfile, type User } from 'firebase/auth'
 import { FileList } from './documents'
 import config from './firebase-config.json'
 import type { SavedChat } from './history'
@@ -159,6 +159,25 @@ export function AuthForm({page}: {page: 'login' | 'signup' | 'reset'}) {
     })
   }, [title])
 
+  async function google() {
+    if (waiting) return
+    setWaiting(true)
+    setNotice('')
+    try {
+      const provider = new GoogleAuthProvider()
+      provider.setCustomParameters({prompt: 'select_account'})
+      await signInWithPopup(auth, provider)
+    } catch (error) {
+      const code = (error as {code?: string}).code
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return
+      setNotice(code === 'auth/popup-blocked' ? 'Allow pop-ups for this site and try again.' :
+        code === 'auth/account-exists-with-different-credential' ? 'Use your existing sign-in method for this email.' :
+        code === 'auth/unauthorized-domain' || code === 'auth/operation-not-allowed'
+          ? 'Google sign-in is not enabled for this site. Use email instead.'
+          : 'Google sign-in failed. Try again or use email.')
+    } finally { setWaiting(false) }
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (waiting) return
@@ -190,6 +209,12 @@ export function AuthForm({page}: {page: 'login' | 'signup' | 'reset'}) {
       ? 'Save your chats and revisit sources on any device.'
       : 'Enter your email to get a password reset link.'}</p>
     <form onSubmit={submit}>
+      {page !== 'reset' && <>
+        <button type="button" className="google-login" disabled={waiting} onClick={google}>
+          Continue with Google
+        </button>
+        <p className="email-alternative">or use email</p>
+      </>}
       <label htmlFor="email">Email address</label>
       <input id="email" name="email" type="email" autoComplete="email" placeholder="you@example.com"
         value={email} onChange={e => setEmail(e.target.value)} required/>

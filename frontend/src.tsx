@@ -3,6 +3,10 @@ import { flushSync } from 'react-dom'
 import { Documents, FileList, ChatDocuments, Paperclip, sizeLabel, useDocuments } from './documents'
 import { createRoot } from 'react-dom/client'
 import './style.css'
+import { ConnectionPicker, catalog } from './connection'
+import { ask } from './stream'
+import {canSave, contextFor} from './conversation'
+import {CopyAnswer, ExportChat} from './chat-tools'
 import { Account, AuthForm, Session } from './account'
 import type { SavedChat } from './history'
 import type { User } from 'firebase/auth'
@@ -280,9 +284,18 @@ function Chat({ user }: { user: User | null }) {
     const requested = new URLSearchParams(location.search).get('mode')
     return modes.find(([id]) => id === requested)?.[0] ?? 'renter'
   })
+  const [connection, setConnection] = useState(catalog)
+  const local = connection.provider === 'ollama'
+  const [temporary, setTemporary] = useState(false)
+  const [editing, setEditing] = useState<number | null>(null)
+  const savingEnabled = canSave(!!user, temporary, connection.provider)
+  const [progress, setProgress] = useState('')
+  const request = React.useRef<AbortController | null>(null)
+  React.useEffect(() => () => request.current?.abort(), [])
   const [jurisdiction, setJurisdiction] = useState('US-CA')
   const [draft, setDraft] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
+  const full = savingEnabled && editing === null && turns.length >= 100
   const [record, setRecord] = useState({id: '', revision: 0})
   const documents = useDocuments(user)
   const picker = React.useRef<HTMLInputElement>(null)
@@ -302,11 +315,11 @@ function Chat({ user }: { user: User | null }) {
     setFileError('')
     setUploads(next)
   }
-  async function persist(next: Turn[]) {
-    if (!user) return
+  async function persist(next: Turn[], target = record) {
+    if (!user || !savingEnabled) return
     try {
       const {saveChat} = await import('./history')
-      setRecord(await saveChat(user, {...record, mode, jurisdiction, turns: next}, uploads))
+      setRecord(await saveChat(user, {...target, mode, jurisdiction, turns: next}, uploads))
       setUploads([])
       setUnsaved(false)
     } catch { setUnsaved(true) }
@@ -319,8 +332,13 @@ function Chat({ user }: { user: User | null }) {
   async function send(event: React.FormEvent) {
     event.preventDefault()
     const question = draft.trim() || (uploads.length ? 'Find relevant sources for the attached documents.' : '')
-    if (!question || busy || unsaved || (user && turns.length >= 100)) return
+    if (!question || busy || unsaved || full) return
+    const context = contextFor(turns, editing)
+    if (editing !== null && !savingEnabled && !confirm('Replace this exchange and all later messages? This chat has no saved copy.')) return
     setFailed(false)
+    const controller = new AbortController()
+    request.current = controller
+    setProgress('Looking for legal sources…')
     setPending(question)
     setBusy(true)
     setDraft('')
@@ -339,19 +357,21 @@ function Chat({ user }: { user: User | null }) {
       }
     }
     try {
-      const response = await fetch('/api/v1/questions', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode, jurisdiction, text: question, documentText, recentTurns: turns.slice(-4).map(turn => turn.question) }),
-      })
-      if (!response.ok) throw new Error()
-      const result = await response.json()
-      const next = [...turns, { question, message: result.message, sources: result.sources }]
+      const result = await ask({ mode, jurisdiction, text: question, documentText,
+        recentTurns: context.slice(-4).map(turn => turn.question) }, connection, controller.signal, setProgress)
+      controller.signal.throwIfAborted()
+      const next = [...context, { question, message: result.message, sources: result.sources }]
       setTurns(next)
       setPending('')
-      await persist(next)
+      const target = editing === null ? record : {id:'', revision:0}
+      setEditing(null)
+      setRecord(target)
+      if (!savingEnabled) setUploads([])
+      else await persist(next, target)
     } catch {
-      setFailed(true)
-      setDraft(question)
+      setFailed(!controller.signal.aborted)
+      setPending('')
+      setDraft(draft)
     } finally {
       setBusy(false)
     }
@@ -397,9 +417,19 @@ function Chat({ user }: { user: User | null }) {
         (distance > 36 && distance / Math.max(performance.now() - start.time,1) > .5))) setDrawer(false)
   }
   function canLeave() {
-    return !(draft || uploads.length || unsaved) || confirm('Discard unsaved changes?')
+    return !(draft || uploads.length || unsaved || editing !== null || (!savingEnabled && turns.length)) || confirm('Discard unsaved changes?')
+  }
+  function editQuestion(index: number) {
+    if ((draft || uploads.length) && !confirm('Discard your draft and pending attachments?')) return
+    setUploads([])
+    setFileError('')
+    setFailed(false)
+    setEditing(index)
+    setDraft(turns[index].question)
+    requestAnimationFrame(() => document.getElementById('question')?.focus())
   }
   function reset() {
+    setEditing(null)
     setDrawer(false)
     setUploads([])
     setFileError('')
@@ -412,6 +442,8 @@ function Chat({ user }: { user: User | null }) {
   function openChat(chat: SavedChat) {
     if (!canLeave()) return
     reset()
+    setConnection(catalog)
+    setTemporary(false)
     setMode(chat.mode)
     setJurisdiction(chat.jurisdiction)
     setRecord({id: chat.id, revision: chat.revision})
@@ -474,7 +506,7 @@ function Chat({ user }: { user: User | null }) {
           <Icon name={id}/>{label}
         </button>)}</nav>
       <Account user={user} busy={busy} active={record.id} openChat={openChat} reset={reset}
-        hasDraft={!!draft || !!uploads.length || unsaved || (!user && turns.length > 0)}/>
+        hasDraft={!!draft || !!uploads.length || unsaved || (!savingEnabled && turns.length > 0)}/>
     </aside>
     <main inert={mobile && drawer}>
       <header>
@@ -486,9 +518,20 @@ function Chat({ user }: { user: User | null }) {
         onChange={event => { if (!canLeave()) return; setJurisdiction(event.target.value); reset() }}>
         <option value="US-CA">California, USA</option><option value="IN-MH">Maharashtra, India</option>
       </select></label>
-        {user && <ChatDocuments chatId={record.id} busy={busy}/>}
+        {savingEnabled && <ChatDocuments chatId={record.id} busy={busy}/>}
         <ThemePicker />
       </header>
+      <div className="chat-tools">
+        {user && !local ? <button type="button" aria-pressed={temporary} disabled={busy || unsaved}
+          title="Switching starts a new chat without carrying over messages or files"
+          onClick={() => {
+            if (!canLeave()) return
+            reset()
+            setTemporary(!temporary)
+          }}><span aria-hidden="true"/>Temporary chat</button>
+          : <span>{local ? 'Local temporary chat' : 'Guest chat'}</span>}
+        {!!turns.length && <ExportChat turns={turns} topic={modes.find(([id]) => id === mode)?.[1] ?? mode} jurisdiction={jurisdiction}/>}
+      </div>
       <div className="conversation" aria-live="polite">
         {!busy && turns.length === 0 && <section key={mode+jurisdiction} className="welcome">
           <Icon name={mode}/>
@@ -498,8 +541,9 @@ function Chat({ user }: { user: User | null }) {
             <button key={example} onClick={() => { setDraft(example); document.getElementById('question')?.focus() }}>{example} <span aria-hidden="true">↗</span></button>)}</div>
         </section>}
         {turns.map((turn, index) => <article key={index}>
-          <FileList chatId={record.id} turn={index} busy={busy}/>
+          {savingEnabled && <FileList chatId={record.id} turn={index} busy={busy}/>}
           <p className="question">{turn.question}</p>
+          <div className="edit-question"><button type="button" disabled={busy || unsaved} onClick={() => editQuestion(index)}>Edit question</button></div>
           <div className="answer"><strong><Icon name="scales"/> AI Legal Advisor</strong>
             <p>{turn.message.split(/(\[\d+\])/).map((part, piece) => {
               const citation = /^\[(\d+)\]$/.exec(part)
@@ -518,11 +562,18 @@ function Chat({ user }: { user: User | null }) {
               {source.excerpt && <p>{source.excerpt}</p>}
               <a href={/^https:\/\//i.test(source.url) ? source.url : undefined} target="_blank" rel="noreferrer">Open official source ↗</a>
             </details>)}
+            <div className="answer-tools"><CopyAnswer turn={turn}/></div>
           </div>
         </article>)}
-        {busy && pending && <article><p className="question">{pending}</p><p role="status">Looking for legal sources…</p></article>}
+        {busy && pending && <article><p className="question">{pending}</p><div className="answer"><p role="status">{progress}</p></div></article>}
       </div>
       <form onSubmit={send}>
+        {editing !== null && <div className="editing-note">
+          <span>Editing question {editing + 1}. {savingEnabled ? 'Sends as a new chat with earlier messages.' : 'Replaces this and later messages.'} Reattach any files you need.</span>
+          <button type="button" disabled={busy} onClick={() => {
+            setEditing(null); setDraft(''); setUploads([]); setFailed(false); setFileError('')
+          }}>Cancel edit</button>
+        </div>}
         {failed && <p role="alert">The service is unavailable. Please try again.</p>}
         {unsaved && <p role="alert">Changes not saved. Check your connection or reopen the latest version in the sidebar. <button type="button" disabled={busy} onClick={async () => {
           setBusy(true)
@@ -536,12 +587,12 @@ function Chat({ user }: { user: User | null }) {
               <button type="button" aria-label={'Remove '+file.name} disabled={busy || unsaved} onClick={() => {
                 setUploads(uploads.filter((_,i) => i !== index)); setFileError('')
               }}>×</button></div>)}
-            <small>Use redacted files. Up to 12,000 characters are sent for source matching.</small>
+            <small>Use redacted files. Up to 12,000 characters are used for search and the selected model.</small>
           </div>}
           <input ref={picker} type="file" hidden accept=".pdf,.docx,.txt" multiple onChange={e => {
             attach(e.target.files); e.target.value = ''
           }}/>
-          <textarea id="question" rows={1} disabled={busy || unsaved || (!!user && turns.length >= 100)} placeholder={user && turns.length >= 100 ? "Chat full. Start a new chat." : uploads.length ? "Ask about your documents…" : "Ask a legal question…"} maxLength={3000}
+          <textarea id="question" rows={1} disabled={busy || unsaved || (full)} placeholder={full ? "Chat full. Start a new chat." : uploads.length ? "Ask about your documents…" : "Ask a legal question…"} maxLength={3000}
           onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault()
@@ -550,11 +601,21 @@ function Chat({ user }: { user: User | null }) {
           }}
           value={draft} onChange={event => setDraft(event.target.value)} />
           <div className="composer-tools">
-          <button className="attach" type="button" aria-label="Attach documents" title="Attach documents" disabled={busy || unsaved || turns.length >= 100}
+          <button className="attach" type="button" aria-label="Attach documents" title="Attach documents" disabled={busy || unsaved || full}
             onClick={() => user ? picker.current?.click() : setFileError('Log in to attach documents.')}>
-            <Paperclip/>Attach</button><span>PDF, DOCX, TXT · 4 MB</span>
-          <button disabled={busy || unsaved || (!draft.trim() && !uploads.length)} type="submit" aria-label="Send question"><Icon name="up"/></button></div></div>
-        <small>{user ? (busy ? (pending ? 'Working…' : 'Saving…') : unsaved ? 'Unsaved changes.' : 'Chats saved to your account.') : 'Guest chats aren’t saved.'} Leave out personal details. Consult a lawyer for legal advice.</small>
+            <Paperclip/>Attach</button>
+          <ConnectionPicker value={connection} disabled={busy || unsaved} onChange={next => {
+            if (connection.provider === next.provider && connection.model === next.model) return true
+            if (turns.length || draft || uploads.length) {
+              if (!confirm('Start a new chat? Temporary messages, drafts and pending attachments will be cleared.')) return false
+              reset()
+            }
+            setConnection(next)
+            return true
+          }}/>
+          {busy && pending ? <button className="stop" type="button" onClick={() => request.current?.abort()}>Stop</button> :
+          <button disabled={busy || unsaved || full || (!draft.trim() && !uploads.length)} type="submit" aria-label="Send question"><Icon name="up"/></button>}</div></div>
+        <small>{local ? connection.model + " · Local temporary chat. Nothing saved." : temporary ? "Chat and files won’t be saved. Your selected service still processes them." : user ? (busy ? (pending ? 'Working…' : 'Saving…') : unsaved ? 'Unsaved changes.' : 'Chats saved to your account.') : 'Guest chats aren’t saved.'} Leave out personal details. Consult a lawyer for legal advice.</small>
       </form>
     </main>
   </div></Documents.Provider>

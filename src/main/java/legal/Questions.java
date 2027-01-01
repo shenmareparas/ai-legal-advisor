@@ -12,11 +12,12 @@ class Questions {
     record Reply(String status, String message, List<Catalog.Source> sources) {}
 
     private final Catalog catalog;
-    private final Vertex vertex;
+    private final Models models;
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
 
-    Questions(Catalog catalog, Vertex vertex) {
+    Questions(Catalog catalog, Models models) {
         this.catalog = catalog;
-        this.vertex = vertex;
+        this.models = models;
     }
 
     @GetMapping("/health")
@@ -26,6 +27,35 @@ class Questions {
 
     @PostMapping("/questions")
     Reply answer(@RequestBody Request request) {
+        return answer(request, "catalog", null, ignored -> {});
+    }
+
+    @GetMapping("/models")
+    Models.Options options() { return models.options(); }
+
+    @PostMapping(value = "/questions/stream", produces = "application/x-ndjson")
+    void stream(@RequestBody Request request, @RequestParam(defaultValue = "catalog") String provider,
+                @RequestParam(required = false) String model, jakarta.servlet.http.HttpServletResponse response)
+            throws java.io.IOException {
+        response.setContentType("application/x-ndjson");
+        response.setCharacterEncoding("UTF-8");
+        response.setHeader("Cache-Control", "no-store, no-transform");
+        response.setHeader("X-Accel-Buffering", "no");
+        var writer = response.getWriter();
+        java.util.function.Consumer<Object> emit = event -> {
+            try {
+                writer.println(JSON.writeValueAsString(event));
+                if (writer.checkError()) throw new java.io.IOException("Disconnected");
+            } catch (java.io.IOException error) {
+                throw new java.io.UncheckedIOException(error);
+            }
+        };
+        emit.accept(java.util.Map.of("progress", "Searching the source catalog…"));
+        var reply = answer(request, provider, model, progress -> emit.accept(java.util.Map.of("progress", progress)));
+        emit.accept(java.util.Map.of("result", reply));
+    }
+
+    private Reply answer(Request request, String provider, String model, java.util.function.Consumer<String> publish) {
         if (request.documentText() != null && request.documentText().length() > 12000) {
             return message("needs_clarification", "Please shorten the document text.");
         }
@@ -53,7 +83,13 @@ class Questions {
         try {
             var sources = catalog.find(request.jurisdiction(), topic, current);
             if (sources.isEmpty()) return message("unsupported", "The catalog has no sources covering that topic in this jurisdiction.");
-            return vertex.explain(request, sources);
+            if (!"catalog".equals(provider)) publish.accept(sources.stream().anyMatch(Catalog.Source::reviewed)
+                ? "Checking the reviewed excerpts…" : "Ranking draft references…");
+            try {
+                return models.explain(request, sources, provider, model, publish);
+            } catch (java.io.IOException failure) {
+                return new Reply("unavailable", "The selected model did not finish. Here are the matching sources.", sources);
+            }
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
             return message("temporarily_unavailable", "The request was interrupted. Please try again.");

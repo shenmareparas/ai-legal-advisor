@@ -1,21 +1,30 @@
 # AI Legal Advisor agent guide
 
-Read [project context](project%20context.md) before changing hosting. Production resumed at the user's request. Cloud Run, Firebase Authentication and Firestore access are independent.
+Read [project context](project%20context.md) before changing hosting. Keep live inference, cloud configuration and deployment separate from local development unless the user requests them.
 
 ## Development
 
 - Inspect `git status --short` first. Preserve uncommitted and untracked work.
 - Use Bun in frontend/, Java 21 and Maven 3.9 for Spring Boot, and .NET 10 for ingestion.
-- In `frontend/`, run `bun install --frozen-lockfile`, `bun --bun run build` and `bun test build.test.ts` in order. Tests read the generated assets.
+- In `frontend/`, run `bun install --frozen-lockfile`, `bun --bun run build` and `bun test` in order. Tests read the generated assets.
+- Use simulated model responses for tests. Preserve explicit provider selection, temporary Ollama chats and the reviewed-source requirement for explanations.
 - Run `mvn test` from the root for backend changes. Run `git diff --check` before delivery.
 - Follow the [local startup instructions](../README.md#run-locally) for PowerShell or Bash. Vite proxies API calls to port 8090.
 - Local Firebase configuration points to the hosted project. Use a test project for isolated auth and storage work. Use fictional data and clean up temporary accounts and files.
+
+## Feature verification
+
+- **Model selection.** Keep catalog search usable without credentials or a running model. Check the [local API](../README.md#check-the-local-api) for discovery issues. Never silently switch from Ollama to Gemini.
+- **Streaming.** Test fragmented UTF-8, unknown source IDs, mismatched quotes and incomplete replies. Only a completed result should enter history. Stopping a request should restore the draft.
+- **Authentication.** Check email login alongside Google popup cancellation and failure. Use an authorized test domain for end-to-end Google sign-in. Record which paths were tested with mocks.
+- **Chat history.** Check that temporary turns and attachments skip writes. When editing a saved question, verify the original chat and files survive, the new chat has a fresh ID and later questions stay out of the edited context.
+- **Exports.** Check that copied answers and downloaded transcripts preserve citations and review labels. Inspect the print preview for long answers, Unicode and page breaks. Exclude sidebar content, account details and original files.
 
 ## Product conventions
 
 - Match the cream, sage and forest-green palette in light and dark modes. Avoid underlines, decorative horizontal dividers and selected-topic dots. Preserve keyboard focus indicators.
 - Keep the homepage header stable during authentication and the profile button anchored while history loads. Test narrow screens, visible scrollbars and reduced motion.
-- Guest chats stay ephemeral. Restrict stored chats and files to the authenticated UID. Verify cross-account denial after access changes.
+- Guest, temporary and Ollama chats must skip history and attachment writes. Saved edits create a separate chat. Restrict stored chats and files to the authenticated UID. Verify cross-account denial after access changes.
 - Never log chat text, file contents or tokens. Keep secrets, private keys, uploads and snapshots outside version control.
 - Treat bundled legal sources as draft references. Preserve jurisdiction checks, citations and review status.
 

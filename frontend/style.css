@@ -603,3 +603,38 @@ aside .account-trigger{min-height:44px}
   grid-template-rows:auto minmax(0,1fr);
 }
 .backend-banner + .workspace{height:auto;min-width:0}
+.composer .connection,.composer .stop{padding:9px 12px;font-size:14px;border-radius:24px;color:var(--green);background:var(--wash)}
+.composer .stop{margin-left:auto}
+.model-dialog{margin:auto;padding:24px;width:min(420px,92vw);max-height:85dvh;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:22px;box-shadow:0 18px 60px #0002}
+.model-dialog::backdrop{background:#091f1a70}
+.model-dialog>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.model-dialog>div:not(:first-child){margin-top:22px}
+.model-dialog>div:first-child{font-size:21px}
+.model-dialog p{font-size:14px;color:var(--sub);line-height:1.5;margin:10px 0;overflow-wrap:anywhere}
+.model-dialog button{font-weight:600;color:var(--green);padding:6px}
+.model-dialog>button,.model-dialog select{padding:10px 14px;background:var(--wash);width:100%;border-radius:12px;overflow-wrap:anywhere}
+.model-dialog select{color:var(--ink);margin-top:10px}
+.google-login{width:100%;border:1px solid var(--line);background:var(--card);border-radius:28px;padding:14px;color:var(--ink);font-size:16px;font-weight:600}
+.email-alternative{text-align:center;color:var(--sub);margin:17px 0}
+.chat-tools,.editing-note{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:var(--sub)}
+.chat-tools{width:min(92%,740px);margin:0 auto;padding:4px 0}
+.chat-tools>button,.edit-question button,.answer-tools button,.editing-note button{color:var(--green);font-size:13px;font-weight:550;border-radius:16px;padding:8px 10px}
+.chat-tools>button[aria-pressed]{display:flex;align-items:center;gap:8px}
+.chat-tools>button span{display:block;width:28px;padding:3px;background:var(--line);border-radius:12px}
+.chat-tools>button span::before{content:"";display:block;width:12px;height:12px;border-radius:50%;background:var(--card)}
+.chat-tools>button[aria-pressed=true] span{background:var(--green)}
+.chat-tools>button[aria-pressed=true] span::before{transform:translateX(10px)}
+.edit-question{text-align:right;margin-top:3px}
+.edit-question+.answer{margin-top:8px}
+.answer-tools{margin-top:6px}
+.editing-note{background:var(--wash);padding:10px 14px;border-radius:16px;margin-bottom:8px;line-height:1.45}
+.editing-note button{flex-shrink:0}
+.google-login:hover,.chat-tools>button:hover,.edit-question button:hover,.answer-tools button:hover{background:var(--wash)}
+.export-dialog>button+button{margin-top:10px}
+#chat-print{display:none}
+@media print{
+  body:has(>#chat-print)>:not(#chat-print){display:none!important}
+  body:has(>#chat-print),html:has(#chat-print){background:white;color:black;height:auto;overflow:visible;color-scheme:light}
+  #chat-print{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:11pt/1.5 Georgia,serif}
+  #chat-print::first-line{font-size:18pt;font-weight:bold}
+}

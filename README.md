@@ -4,6 +4,19 @@ An early-stage project to help people understand legal questions and prepare for
 
 [Open the live app](https://legal.shenmareparas.tech) · [Deployment history](https://github.com/shenmareparas/ai-legal-advisor/actions/workflows/deploy.yml)
 
+## Release status
+
+Catalog search works without a model or Google Cloud credentials. Ollama
+requires a local backend. Gemini and Google sign-in each require separate
+configuration. See the [deployment history](https://github.com/shenmareparas/ai-legal-advisor/actions/workflows/deploy.yml)
+for the latest production rollout.
+
+| Area | Features | Verification before use |
+| --- | --- | --- |
+| [Answer sources](#choose-an-answer-source) | Catalog ranking, Ollama and Gemini connectors, streamed responses and citation checks | Test the selected model and confirm legal review of the source material |
+| [Accounts](#accounts-and-chat-history) | Google sign-in alongside email and password | Check the Google provider and test popup sign-in on an authorized domain |
+| [Chat tools](#temporary-chats-edits-and-exports) | Temporary chats, question editing, copying, text downloads and browser PDF printing | Check print layout and test saved-chat edits against a test Firebase project |
+
 ## Current coverage
 
 React and Bun provide the chat interface. The Spring Boot API handles follow-ups,
@@ -37,8 +50,56 @@ The [local health endpoint](http://localhost:8090/api/v1/health) should return `
 ### Run tests
 
 Run `mvn test` at the repository root. In `frontend/`, install dependencies as above,
-then run `bun --bun run build` followed by `bun test build.test.ts`.
-The frontend tests read the generated assets in `dist/` and check Firebase routing.
+then run `bun --bun run build` followed by `bun test`.
+The frontend tests check built assets, Firebase routing, stream handling,
+save eligibility, edit context and exported text. Backend tests use simulated
+Ollama and Gemini packets. Neither suite requires live model credentials.
+
+### Check the local API
+
+With the backend running, use these PowerShell checks without sending a prompt.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8090/api/v1/health
+Invoke-RestMethod http://127.0.0.1:8090/api/v1/models
+```
+
+Expect `UP` from health. In the model response, `localEnabled` indicates whether
+the backend can check Ollama, `connected` reports discovery success and `models`
+lists selectable local models. A nonempty `gemini` value identifies the configured
+model. A successful generation is still needed to verify Vertex permissions.
+
+### Choose an answer source
+
+Open **Catalog** beside the attachment button in chat. Catalog search is the
+default and never calls a model. Switching providers starts a new conversation.
+
+- **Ollama** is optional. Run Ollama on the same computer as the backend, with
+  a local model already installed. For offline use, start Ollama with
+  `OLLAMA_NO_CLOUD=1`. Start the API from the repository root with the local profile
+  using the PowerShell commands below. Start Vite as usual. Select **Refresh**,
+  choose the installed model and select **Use local model**. The API binds to
+  loopback and contacts only `127.0.0.1:11434` for Ollama. This mode is disabled
+  on Cloud Run. Local model chats and attachments skip Firestore saves. Firebase
+  authentication and existing account history can still use the network.
+- **Gemini** becomes selectable when the backend has a project and Gemini model
+  configured as described below. It needs Vertex access and can incur charges.
+  Selecting it sends the question, up to four earlier questions, extracted text
+  and retrieved sources to Vertex AI. Model errors never switch providers.
+
+```powershell
+$env:PORT = '8090'
+mvn spring-boot:run "-Dspring-boot.run.profiles=local"
+```
+
+The API filters by jurisdiction and topic and ranks up to four catalog entries.
+With draft entries only, models can suggest references but cannot publish
+generated legal explanations. With reviewed entries, the API streams complete
+statements after checking the source ID and matching a passage in the excerpt.
+An exact match establishes where the passage came from. Read the source to
+check whether it supports the generated statement.
+**Stop** cancels the browser request and restores the draft. Inference may
+continue until the backend detects the disconnect or times out.
 
 ### Prepare the catalog and AI
 
@@ -52,8 +113,8 @@ To load it into PostgreSQL, run the Java application once with `DATABASE_URL`,
 `DB_USER`, `DB_PASSWORD`, and `IMPORT_CATALOG=true`, then restart with import
 disabled. Set `GOOGLE_CLOUD_PROJECT`, `VERTEX_REGION`, and `VERTEX_MODEL` and
 supply Application Default Credentials to enable generated explanations for
-reviewed sources. With no model configuration or with draft entries, the chat
-shows catalog references.
+reviewed sources. Protect the API with appropriate access and usage controls
+before enabling a billable model on a public deployment.
 
 ### Production deployment
 
@@ -95,11 +156,17 @@ for verification and recovery.
 ### Accounts and chat history
 
 Open `/login` to sign up, log in, or request a password reset through
-Firebase Authentication. Guest conversations stay in the current page.
+Firebase Authentication. **Continue with Google** uses a Firebase popup on
+both login and signup. For a new environment, enable Google in Authentication
+under Sign-in method, choose the support email and authorize the application
+domain. For local testing, verify that `localhost` is authorized in that Firebase
+project. Email and password sign-in remain available.
+
+Guest conversations stay in the current page.
 Signing in starts a fresh session and discards guest messages. Use the left sidebar to search, resume, or delete conversations. On small
 screens, open the sidebar with the menu button. Select **View profile** to
 edit your display name or log out. History loads 25 chats at a time. Searching
-reads all chats for the signed-in account and matches questions and replies. Each chat holds up to 100
+reads all chats for the signed-in account and matches questions and replies. Each saved chat holds up to 100
 question and answer pairs, including source cards, subject to Firestore's
 document size limit. The app has no automatic chat expiration.
 
@@ -115,16 +182,32 @@ changes separately in Firebase Console → Firestore Database → Rules.
 Cloud Run deployments only update the application. The questions endpoint
 still accepts guest requests and does not retrieve saved conversations.
 
+### Temporary chats, edits and exports
+
+- Signed-in users can toggle **Temporary chat** above the conversation to start
+  a blank chat without saving turns or attachments to Firestore. Temporary
+  mode persists across new chats until switched off, a saved chat is opened,
+  or the page reloads. Requests still reach the API and selected provider.
+- **Edit question** puts a previous question into the composer. Sending it
+  starts a separate saved conversation with the earlier exchanges. The original
+  chat and its files stay intact. Reattach files needed for the new question.
+  In guest and temporary chats, confirming the edit replaces that exchange and
+  later messages after a successful response.
+- **Copy answer** includes the citations. **Export chat** downloads plain text
+  or opens the browser print dialog for printing or saving a PDF. Exports
+  include the questions, answers and source details. They exclude the original
+  attachment files. Copies you save remain on your device after chat deletion.
+
 ### Chat documents
 
 Signed-in users can drag files into chat or use **Attach**. Sending accepts
 up to three redacted PDFs, DOCX files or UTF-8 TXT files totaling 4 MiB.
 The browser reads the first 50 PDF pages at most. It sends up to 12,000
-characters shared across attachments with that message for topic and
-source matching. Images and scanned pages have no OCR. The catalog-only
+characters shared across attachments with that message for source matching
+and, when selected, model processing. Images and scanned pages have no OCR. The catalog-only
 deployment does not generate document summaries.
 
-**Files** shows the active chat's documents. **View profile → All documents**
+For saved chats, **Files** shows the active chat's documents. **View profile → All documents**
 lists every upload for the account. Deletion removes the original and its
 metadata from both views, retaining the conversation. Deleting a conversation
 also deletes its uploads. Firestore keeps metadata under
