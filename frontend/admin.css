@@ -1,0 +1,34 @@
+.admin{max-width:1140px;margin:auto;padding:24px max(18px,4vw) 80px;overflow-wrap:anywhere}
+.admin h1{font-size:clamp(36px,6vw,62px);margin:36px 0 12px}
+.admin h2{font-size:30px}
+.admin p,.admin small{margin:12px 0;line-height:1.6;color:var(--sub)}
+.admin a{font-weight:600;color:var(--green)}
+.admin button{background:var(--wash);color:var(--green);font-weight:600;font-size:14px;border-radius:16px;padding:11px 16px}
+.admin button:hover,.admin button[aria-pressed=true],.admin section button{background:var(--button);color:var(--card)}
+.admin fieldset{border:0;margin:0;padding:0;min-width:0}
+.admin-top,.admin nav,.admin .buttons{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.admin-top{justify-content:space-between}
+.admin nav{margin:24px 0}
+.admin dl,.admin .desk,.admin .records{display:grid;gap:14px}
+.admin dl{grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr))}
+.admin section,.admin dl div{padding:22px;background:var(--card);border:1px solid var(--line);border-radius:18px}
+.admin section+section{margin-top:12px}
+.admin dt{font-size:14px;color:var(--sub)}
+.admin dd{font:32px/1.3 Georgia,serif;margin:10px 0 0}
+.admin label{display:block;font-size:14px;font-weight:600;margin:18px 0}
+.admin :is(textarea,select,input:not([type=checkbox])){font:inherit;font-weight:400;display:block;background:var(--paper);color:var(--ink);padding:12px;border:1px solid var(--line);border-radius:12px;margin-top:7px;width:100%;min-width:0;font-size:16px}
+.admin textarea:focus-visible{outline:2px solid var(--green)}
+.admin label.toggle{display:flex;align-items:center;gap:12px}
+.admin input[type=checkbox]{width:19px;height:19px;flex:none;accent-color:var(--button)}
+.admin .desk{grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-items:start}
+.admin .records{gap:8px;max-height:74vh;overflow:auto}
+.admin .records button{text-align:left}
+.admin .records small{display:block;margin:5px 0 0;color:inherit;font-weight:400}
+@media(max-width:720px){
+  .admin .desk{grid-template-columns:minmax(0,1fr)}
+  .admin .records{max-height:245px}
+  .admin button{padding:10px 12px}
+  .admin dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .admin dl div{padding:14px}
+  .admin dd{font-size:24px}
+}

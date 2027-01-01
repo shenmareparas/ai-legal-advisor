@@ -37,6 +37,11 @@ class Catalog {
     }
 
     private final List<Source> bundled;
+    @org.springframework.beans.factory.annotation.Autowired
+    private SourceDesk desk;
+
+    List<Source> bundled() {return bundled;}
+    boolean external() {return database != null;}
     private final String database = System.getenv("DATABASE_URL");
 
     Catalog(ObjectMapper mapper) throws Exception {
@@ -88,10 +93,10 @@ class Catalog {
         }
     }
 
-    List<Source> find(String jurisdiction, String topic, String question) throws SQLException {
+    List<Source> find(String jurisdiction, String topic, String question) throws Exception {
         if (database == null) {
             var terms = tokens(question);
-            return bundled.stream()
+            return (desk == null ? bundled : desk.live(bundled)).stream()
                 .filter(source -> source.jurisdiction().equals(jurisdiction) && source.topic().equals(topic))
                 .sorted(java.util.Comparator.comparing(Source::reviewed).reversed()
                     .thenComparing(java.util.Comparator.comparingInt((Source s) -> s.relevance(terms)).reversed())

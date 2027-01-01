@@ -13,6 +13,8 @@ class Questions {
 
     private final Catalog catalog;
     private final Models models;
+    @org.springframework.beans.factory.annotation.Autowired
+    private Operations ops;
     private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
 
     Questions(Catalog catalog, Models models) {
@@ -27,11 +29,14 @@ class Questions {
 
     @PostMapping("/questions")
     Reply answer(@RequestBody Request request) {
-        return answer(request, "catalog", null, ignored -> {});
+        return measured(request, "catalog", null, ignored -> {});
     }
 
     @GetMapping("/models")
-    Models.Options options() { return models.options(); }
+    Models.Options options() throws Exception { return models.options(); }
+
+    @GetMapping("/feedback/status")
+    boolean feedback() throws Exception {return ops.enabled() && ops.settings().feedback();}
 
     @PostMapping(value = "/questions/stream", produces = "application/x-ndjson")
     void stream(@RequestBody Request request, @RequestParam(defaultValue = "catalog") String provider,
@@ -51,8 +56,19 @@ class Questions {
             }
         };
         emit.accept(java.util.Map.of("progress", "Searching the source catalog…"));
-        var reply = answer(request, provider, model, progress -> emit.accept(java.util.Map.of("progress", progress)));
+        var reply = measured(request, provider, model, progress -> emit.accept(java.util.Map.of("progress", progress)));
         emit.accept(java.util.Map.of("result", reply));
+    }
+
+    private Reply measured(Request request, String provider, String model, java.util.function.Consumer<String> publish) {
+        long start = System.nanoTime();
+        Reply reply = answer(request,provider,model,publish);
+        if (ops != null && ops.enabled()) {
+            ops.record(java.util.Map.of("questions",1L, "elapsedMs",(System.nanoTime()-start)/1_000_000,
+                "errors",reply.status().endsWith("unavailable") ? 1L : 0L,
+                "answered",reply.status().equals("answered") ? 1L : 0L));
+        }
+        return reply;
     }
 
     private Reply answer(Request request, String provider, String model, java.util.function.Consumer<String> publish) {

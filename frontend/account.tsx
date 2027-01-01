@@ -37,6 +37,10 @@ function Profile({user, busy, hasDraft}: Pick<Props, 'user' | 'busy' | 'hasDraft
   const editButton = useRef<HTMLButtonElement>(null)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
+  const [admin, setAdmin] = useState(false)
+  useEffect(()=>{
+    if (user) user.getIdTokenResult().then(token=>setAdmin(token.claims.admin===true)).catch(()=>setAdmin(false))
+  },[user])
   if (!user) return <button className="account-trigger" disabled={busy} onClick={() => {
     if (!hasDraft || confirm('Leave this guest chat? Unsaved messages and drafts will be lost.')) location.assign('/login')
   }}>Log in</button>
@@ -117,6 +121,9 @@ function Profile({user, busy, hasDraft}: Pick<Props, 'user' | 'busy' | 'hasDraft
         </div>
       </div>
       <FileList busy={busy}/>
+      {admin && <a href="/admin" onClick={event=>{
+        if (busy || (hasDraft && !confirm('Leave this chat and discard unsaved changes?'))) event.preventDefault()
+      }}>Administration →</a>}
       <button className="logout" disabled={busy || saving} onClick={() => {
         if (!hasDraft || confirm('Log out and discard unsaved changes?')) {
           signOut(auth).catch(() => setNotice('Unable to log out. Try again.'))
@@ -155,7 +162,7 @@ export function AuthForm({page}: {page: 'login' | 'signup' | 'reset'}) {
   useEffect(() => {
     document.title = title + ' · AI Legal Advisor'
     return onAuthStateChanged(auth, user => {
-      if (user) location.replace('/chat')
+      if (user) location.replace(new URLSearchParams(location.search).has('admin') ? '/admin' : '/chat')
     })
   }, [title])
 

@@ -1,5 +1,11 @@
 # AI Legal Advisor agent guide
 
+Keep admin authorization on the server. Require a verified, revocation-checked
+Firebase ID token with boolean `admin: true` for every admin operation. Never
+grant claims during tests. Run Maven tests with `FIRESTORE_EMULATOR_HOST` set
+to a dedicated running loopback emulator (127.0.0.1 and port) to include
+`AdminStoreTest`. Use synthetic records only.
+
 Read [project context](project%20context.md) before changing hosting. Keep live inference, cloud configuration and deployment separate from local development unless the user requests them.
 
 ## Development

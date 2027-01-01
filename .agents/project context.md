@@ -1,5 +1,12 @@
 # AI Legal Advisor project context
 
+Administration is opt-in via backend `ADVISOR_FIREBASE_PROJECT` and Application
+Default Credentials. Keep `advisorOps`, `advisorUsage`, `advisorSources` and
+`advisorReports` inaccessible to browser Firestore clients. The dashboard reads
+chat timestamps and aggregates, never message bodies. Keep draft edits separate
+from published catalog entries. Cloud spend is manual and budgeting does not
+change Google Cloud settings. See README for claim provisioning and revocation.
+
 ## Feature availability
 
 Catalog search is the default. The backend supports local Ollama discovery and optional Gemini streaming. The chat interface supports temporary conversations, question editing, copying and exports. Google sign-in depends on Firebase provider settings.

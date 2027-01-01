@@ -19,6 +19,40 @@ for the latest production rollout.
 | [Document review](#document-review) | Browser OCR, key passages, clause flags and text comparison | Verify extracted wording against the originals, especially amounts and dates |
 | [My cases](#my-cases) | Linked chats and evidence, timelines, tasks, calendar reminders and lawyer briefs | Publish the case access rules separately before rolling out the frontend |
 
+## Administration
+
+The dashboard at `/admin` and member feedback require server configuration. With
+`ADVISOR_FIREBASE_PROJECT` unset, admin data stays unavailable and the app skips
+operations tracking. Test with a separate Firebase project first.
+
+1. Set `ADVISOR_FIREBASE_PROJECT` to the Firebase project ID used by the browser.
+   Use Application Default Credentials on the server with Firestore read/write
+   access and permission to read Firebase Auth users for revocation checks.
+   Keep service credentials out of the frontend.
+2. From a trusted Firebase Admin SDK environment, read the intended user's
+   existing custom claims and merge in the boolean `admin: true`. Setting
+   custom claims replaces the entire map. The dashboard cannot grant access.
+3. Sign in again to refresh the ID token and open `/admin`. To remove access,
+   remove the claim and revoke the user's refresh tokens.
+
+**Overview** counts saved chats, cases and uploaded file metadata. Active owners
+have a chat updated within 30 days. Refreshing the dashboard reads timestamps
+across all saved chats and can incur Firestore charges. Question duration and
+error counters start when tracking is enabled. API health is a current check.
+Uptime history and billing links require separate Google Cloud access.
+
+**AI & billing** estimates Gemini costs from reported tokens and INR rates per
+million tokens. Incomplete responses can undercount usage. Enter cloud spend
+manually each UTC month. The budget is informational. The Gemini request limit
+counts reserved attempts, including failures, across server instances. Zero
+means unlimited. Feature switches can take about 20 seconds to propagate.
+
+**Sources** lets admins stage changes to the bundled catalog, approve the exact
+saved draft after review, or retire a source. Published changes live in Firestore.
+PostgreSQL catalogs are read-only here. **Feedback** shows the latest 100
+reports with category, jurisdiction, topic and optional source ID. Reports
+exclude chat text, attachments and reporter identity.
+
 ## Current coverage
 
 React and Bun provide the chat interface. The Spring Boot API handles follow-ups,

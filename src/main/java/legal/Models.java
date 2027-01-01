@@ -25,6 +25,8 @@ class Models {
     private final String region = System.getenv().getOrDefault("VERTEX_REGION", "us-central1");
     private final String model = System.getenv("VERTEX_MODEL");
     private final Semaphore slots = new Semaphore(2);
+    @org.springframework.beans.factory.annotation.Autowired
+    private Operations ops;
 
     Models(ObjectMapper mapper, @Value("${advisor.ollama:false}") boolean enabled) {
         this.mapper = mapper;
@@ -36,8 +38,11 @@ class Models {
             && region.matches("[a-z0-9-]+") ? model : null;
     }
 
-    Options options() {
-        if (local) {
+    Options options() throws Exception {
+        var config = ops == null ? Operations.Settings.defaults() : ops.settings();
+        String available = config.gemini() ? gemini() : null;
+        boolean enabled = local && config.ollama();
+        if (enabled) {
             try {
                 var request = HttpRequest.newBuilder(URI.create(LOCAL + "tags")).timeout(Duration.ofSeconds(3)).build();
                 var response = client.send(request, HttpResponse.BodyHandlers.ofString());
@@ -48,7 +53,7 @@ class Models {
                         if (!name.isBlank() && !name.contains("cloud") && !item.hasNonNull("remote_host"))
                             names.add(name);
                     }
-                    return new Options(true, true, names, gemini());
+                    return new Options(true, true, names, available);
                 }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
@@ -56,7 +61,7 @@ class Models {
                 // A stopped Ollama daemon should not disable catalog search.
             }
         }
-        return new Options(local, false, List.of(), gemini());
+        return new Options(enabled, false, List.of(), available);
     }
 
     Questions.Reply explain(Questions.Request request, List<Catalog.Source> sources,
@@ -76,6 +81,9 @@ class Models {
             String data = mapper.writeValueAsString(Map.of("question", request, "sources", evidence.sources()));
             var http = ollama ? localRequest(selected, evidence.instructions(), data)
                 : vertexRequest(evidence.instructions(), data);
+            if (ops != null && !ollama && !ops.reserveGemini())
+                return new Questions.Reply("unavailable","Gemini is disabled or its monthly request limit has been reached.",sources);
+            if (ops != null && ollama) ops.record(Map.of("ollamaCalls",1L));
             var response = client.send(http, HttpResponse.BodyHandlers.ofInputStream());
             try (var stream = response.body()) {
                 if (response.statusCode() != 200) throw new IOException("Model unavailable");
@@ -91,6 +99,7 @@ class Models {
 
     Questions.Reply read(BufferedReader reader, boolean ollama, Evidence evidence) throws IOException {
         String line;
+        long input = 0, output = 0;
         while ((line = reader.readLine()) != null) {
             if (line.isBlank() || !ollama && !line.startsWith("data:")) continue;
             var packet = mapper.readTree(ollama ? line : line.substring(5).strip());
@@ -98,14 +107,23 @@ class Models {
             if (ollama) {
                 evidence.accept(packet.at("/message/content").asText(""));
                 if (packet.path("done").asBoolean()) {
+                    if (ops != null) ops.record(Map.of("ollamaInput",packet.path("prompt_eval_count").asLong(),
+                        "ollamaOutput",packet.path("eval_count").asLong()));
                     if ("length".equals(packet.path("done_reason").asText())) break;
                     return evidence.finish();
                 }
             } else {
+                if (packet.has("usageMetadata")) {
+                    var usage = packet.path("usageMetadata");
+                    input = usage.path("promptTokenCount").asLong(input);
+                    output = usage.path("candidatesTokenCount").asLong()+usage.path("thoughtsTokenCount").asLong();
+                }
                 var candidate = packet.at("/candidates/0");
                 for (var part : candidate.at("/content/parts")) {
                     if (!part.path("thought").asBoolean()) evidence.accept(part.path("text").asText(""));
                 }
+                if (candidate.has("finishReason") && ops != null)
+                    ops.record(Map.of("geminiInput",input,"geminiOutput",output));
                 if ("STOP".equals(candidate.path("finishReason").asText())) return evidence.finish();
             }
         }

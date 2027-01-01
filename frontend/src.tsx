@@ -7,13 +7,15 @@ import { ConnectionPicker, catalog } from './connection'
 import { ask } from './stream'
 import {canSave, contextFor} from './conversation'
 import {CopyAnswer, ExportChat} from './chat-tools'
+import {Feedback} from './feedback'
 import { Account, AuthForm, Session } from './account'
 import type { SavedChat } from './history'
 import type { User } from 'firebase/auth'
 
 const Cases = React.lazy(() => import('./cases'))
+const Admin = React.lazy(() => import('./admin'))
 
-type Source = { title: string; jurisdiction: string; topic: string; url: string; excerpt: string; reviewedOn?: string }
+type Source = { id?:string; title: string; jurisdiction: string; topic: string; url: string; excerpt: string; reviewedOn?: string }
 export type Turn = { question: string; message: string; sources: Source[] }
 const modes = [
   ['renter', 'Renter help', 'Deposits, repairs, and housing questions'],
@@ -339,6 +341,14 @@ function Chat({ user }: { user: User | null }) {
   const [temporary, setTemporary] = useState(false)
   const [editing, setEditing] = useState<number | null>(null)
   const savingEnabled = canSave(!!user, temporary, connection.provider)
+  const [reports,setReports] = useState(false)
+  React.useEffect(()=>{
+    if (!savingEnabled) return
+    const signal = new AbortController()
+    fetch('/api/v1/feedback/status',{signal:signal.signal,cache:'no-store'})
+      .then(r=>r.ok ? r.json() : false).then(enabled=>setReports(enabled===true)).catch(()=>{})
+    return ()=>signal.abort()
+  },[savingEnabled])
   const [progress, setProgress] = useState('')
   const request = React.useRef<AbortController | null>(null)
   React.useEffect(() => () => request.current?.abort(), [])
@@ -617,7 +627,9 @@ function Chat({ user }: { user: User | null }) {
               {source.excerpt && <p>{source.excerpt}</p>}
               <a href={/^https:\/\//i.test(source.url) ? source.url : undefined} target="_blank" rel="noreferrer">Open official source ↗</a>
             </details>)}
-            <div className="answer-tools"><CopyAnswer turn={turn}/></div>
+            <div className="answer-tools"><CopyAnswer turn={turn}/>
+              {user && savingEnabled && reports && <Feedback key={record.id+'-'+index} user={user} mode={mode} jurisdiction={jurisdiction} turn={turn}/>}
+            </div>
           </div>
         </article>)}
         {busy && pending && <article><p className="question">{pending}</p><div className="answer"><p role="status">{progress}</p></div></article>}
@@ -705,6 +717,7 @@ function App() {
       window.removeEventListener('popstate', route)
     }
   }, [path])
+  if (path === '/admin') return <Session>{user=><React.Suspense fallback={<p className="loading">Opening administration…</p>}><Admin user={user}/></React.Suspense>}</Session>
   if (path === '/chat') return <Session>{user => <Chat user={user}/>}</Session>
   if (path === '/login' || path === '/signup' || path === '/forgot-password') {
     return <main className="auth-page">
