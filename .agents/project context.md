@@ -7,9 +7,21 @@ chat timestamps and aggregates, never message bodies. Keep draft edits separate
 from published catalog entries. Cloud spend is manual and budgeting does not
 change Google Cloud settings. See README for claim provisioning and revocation.
 
+Production uses `ADVISOR_FIREBASE_PROJECT=shenmareparas-legal-advisor`. The
+`advisorDashboardRuntime` project role lets `advisor-runtime` read Firebase
+Auth users and read, create and update Firestore records. Dashboard access
+requires a refreshed ID token with the boolean `admin` claim.
+
+If the dashboard returns HTTP 500, check Cloud Run exception summaries for
+`FAILED_PRECONDITION`. The storage aggregate requires an ascending single-field
+index on `size` in the `files` collection group. Production has this index.
+Preserve collection-scope indexes. After Firestore reports READY, retry the
+combined count and sum to verify propagation. Hosting deployments do not
+manage indexes, claims or runtime IAM.
+
 ## Feature availability
 
-Catalog search is the default. The backend supports local Ollama discovery and optional Gemini streaming. The chat interface supports temporary conversations, question editing, copying and exports. Google sign-in depends on Firebase provider settings.
+Catalog search is the default. The backend supports local Ollama discovery and optional Gemini streaming. The chat interface supports temporary conversations, question editing, copying and exports. Production Firebase Auth supports Google and password sign-in. Profile linking and unlinking preserve the UID used for saved data. Unlinking requires the app password and is unavailable to Google-only accounts.
 
 The [README](../README.md#release-status) lists verification steps. Automated tests simulate model responses. Verify live inference, Google popup sign-in and browser exports separately. A successful deployment does not enable paid services or change Firebase provider settings.
 

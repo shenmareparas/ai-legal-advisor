@@ -7,14 +7,15 @@ An early-stage project to help people understand legal questions and prepare for
 ## Release status
 
 Catalog search works without a model or Google Cloud credentials. Ollama
-requires a local backend. Gemini and Google sign-in each require separate
-configuration. See the [deployment history](https://github.com/shenmareparas/ai-legal-advisor/actions/workflows/deploy.yml)
+requires a local backend. Production has Google sign-in and administration
+enabled. Gemini requires separate configuration. See the [deployment history](https://github.com/shenmareparas/ai-legal-advisor/actions/workflows/deploy.yml)
 for the latest production rollout.
 
 | Area | Features | Verification before use |
 | --- | --- | --- |
 | [Answer sources](#choose-an-answer-source) | Catalog ranking, Ollama and Gemini connectors, streamed responses and citation checks | Test the selected model and confirm legal review of the source material |
-| [Accounts](#accounts-and-chat-history) | Google sign-in alongside email and password | Check the Google provider and test popup sign-in on an authorized domain |
+| [Accounts](#accounts-and-chat-history) | Email and password, Google sign-in and profile linking or unlinking | Test both sign-in methods and password confirmation on an authorized test domain |
+| [Administration](#administration) | Usage, source review, feedback and feature controls | Verify the admin claim, runtime access and file-size index |
 | [Chat tools](#temporary-chats-edits-and-exports) | Temporary chats, question editing, copying, text downloads and browser PDF printing | Check print layout and test saved-chat edits against a test Firebase project |
 | [Document review](#document-review) | Browser OCR, key passages, clause flags and text comparison | Verify extracted wording against the originals, especially amounts and dates |
 | [My cases](#my-cases) | Linked chats and evidence, timelines, tasks, calendar reminders and lawyer briefs | Publish the case access rules separately before rolling out the frontend |
@@ -34,6 +35,11 @@ operations tracking. Test with a separate Firebase project first.
    custom claims replaces the entire map. The dashboard cannot grant access.
 3. Sign in again to refresh the ID token and open `/admin`. To remove access,
    remove the claim and revoke the user's refresh tokens.
+
+Before loading **Overview**, enable a single-field ascending index on
+`files.size` with **Collection group** scope in Firestore. Preserve the existing
+collection indexes. Wait for the group index to finish building before testing
+the dashboard. The storage total needs this index even with no uploaded files.
 
 **Overview** counts saved chats, cases and uploaded file metadata. Active owners
 have a chat updated within 30 days. Refreshing the dashboard reads timestamps
@@ -193,10 +199,18 @@ for verification and recovery.
 
 Open `/login` to sign up, log in, or request a password reset through
 Firebase Authentication. **Continue with Google** uses a Firebase popup on
-  both login and signup. Existing users can log in with their password, open
-  **View profile** and choose **Link Google account** to keep the same user ID,
-  chats, cases and files. Separate accounts are never merged by this control.
-  For a new environment, enable Google in Authentication
+both login and signup.
+
+- **Link Google.** Log in with your password, open **View profile**, choose
+  **Link Google account** and select a Google account you own. Check the
+  connected email under **Google linked**. Separate accounts are never merged.
+- **Unlink Google.** Open **View profile**, select **Unlink Google account**,
+  enter your app password and select **Confirm unlink**. This option requires
+  a working email and password sign-in so you can still access your account.
+
+Both actions preserve your user ID, chats, cases and files.
+
+For a new environment, enable Google in Authentication
 under Sign-in method, choose the support email and authorize the application
 domain. For local testing, verify that `localhost` is authorized in that Firebase
 project. Email and password sign-in remain available.

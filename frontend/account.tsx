@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { initializeApp } from 'firebase/app'
-import { linkWithPopup, reload } from 'firebase/auth'
+import { EmailAuthProvider, linkWithPopup, reauthenticateWithCredential, reload, unlink } from 'firebase/auth'
 import { createUserWithEmailAndPassword, getAuth, GoogleAuthProvider, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut, updateProfile, type User } from 'firebase/auth'
 import { FileList } from './documents'
 import config from './firebase-config.json'
@@ -69,6 +69,39 @@ function Profile({user, busy, hasDraft}: Pick<Props, 'user' | 'busy' | 'hasDraft
   const [admin, setAdmin] = useState(false)
   const [linked, setLinked] = useState(() => user && googleIdentity(user))
   const [linking, setLinking] = useState(false)
+  const [confirmUnlink, setConfirmUnlink] = useState(false)
+  const hasPassword = user?.providerData.some(p => p.providerId === EmailAuthProvider.PROVIDER_ID)
+  async function unlinkGoogle(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!user?.email || !linked || !hasPassword || linking || busy || auth.currentUser?.uid !== user.uid) return
+    const form = event.currentTarget
+    const password = String(new FormData(form).get('password') ?? '')
+    form.reset()
+    setLinking(true)
+    setNotice('')
+    try {
+      await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password))
+      await reload(user)
+      const current = googleIdentity(user)
+      if (current?.uid !== linked.uid || auth.currentUser?.uid !== user.uid ||
+          !user.providerData.some(p => p.providerId === EmailAuthProvider.PROVIDER_ID)) {
+        setLinked(current)
+        setConfirmUnlink(false)
+        setNotice('Your sign-in methods changed. Review them before trying again.')
+        return
+      }
+      await unlink(user, GoogleAuthProvider.PROVIDER_ID)
+      setLinked(undefined)
+      setConfirmUnlink(false)
+      setNotice('Google unlinked. Use your email and password to log in.')
+    } catch (error) {
+      const code = (error as {code?: string})?.code
+      setNotice(code === 'auth/invalid-credential' || code === 'auth/wrong-password'
+        ? 'Could not verify your password. Try again.'
+        : code === 'auth/too-many-requests' ? 'Too many attempts. Try again later.'
+        : 'Could not confirm unlinking. Refresh your profile and try again.')
+    } finally { setLinking(false) }
+  }
   async function linkGoogle() {
     if (!user || linking || linked || auth.currentUser?.uid !== user.uid) return
     setLinking(true)
@@ -125,7 +158,7 @@ function Profile({user, busy, hasDraft}: Pick<Props, 'user' | 'busy' | 'hasDraft
     }}>
       {avatar}<span><strong>{label}</strong><small>View profile</small></span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6"/></svg>
     </button>
-    <dialog className="account" ref={dialog} aria-labelledby="profile-title" onCancel={event => {
+    <dialog className="account" ref={dialog} aria-labelledby="profile-title" onClose={() => setConfirmUnlink(false)} onCancel={event => {
       if (linking) event.preventDefault()
       else if (editing) {
         event.preventDefault()
@@ -153,7 +186,7 @@ function Profile({user, busy, hasDraft}: Pick<Props, 'user' | 'busy' | 'hasDraft
           ) : (
             <div className="name-row">
               <strong>{label}</strong>
-              <button className="edit-name" disabled={linking} ref={editButton} aria-label="Edit display name" onClick={() => {
+              <button className="edit-name" disabled={linking || confirmUnlink} ref={editButton} aria-label="Edit display name" onClick={() => {
                 setDraft(name)
                 setNotice('')
                 setEditing(true)
@@ -171,7 +204,21 @@ function Profile({user, busy, hasDraft}: Pick<Props, 'user' | 'busy' | 'hasDraft
         </div>
       </div>
       <section className="google-connection" aria-label="Google sign-in">
-        {linked ? <><strong>Google linked</strong><p>{linked.email}</p></> : <>
+        {linked ? <>
+          <strong>Google linked</strong><p>{linked.email}</p>
+          {!hasPassword || !user.email ? <p>Google is your only sign-in method. Set up a password before unlinking.</p>
+            : confirmUnlink ? <form onSubmit={unlinkGoogle}>
+              <p>Disconnect Google from this profile? Your chats, cases and files will stay with {user.email}.</p>
+              <label htmlFor="unlink-password">Confirm your app password</label>
+              <input id="unlink-password" name="password" type="password" autoComplete="current-password" autoFocus required disabled={linking}/>
+              <div className="name-actions">
+                <button type="button" disabled={linking} onClick={() => {setConfirmUnlink(false); setNotice('')}}>Cancel</button>
+                <button className="primary" disabled={linking || busy}>{linking ? 'Unlinking…' : 'Confirm unlink'}</button>
+              </div>
+            </form>
+            : <button className="google-login" disabled={busy || editing || linking}
+                onClick={() => {setNotice(''); setConfirmUnlink(true)}}>Unlink Google account</button>}
+        </> : <>
           <strong>Google sign-in</strong>
           <p>Choose a Google account you own. It will have access to your chats, cases and files. You can still use your password.</p>
           <button className="google-login" disabled={busy || editing || linking} onClick={linkGoogle}>
