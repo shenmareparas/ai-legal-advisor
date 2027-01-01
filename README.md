@@ -16,6 +16,7 @@ for the latest production rollout.
 | [Answer sources](#choose-an-answer-source) | Catalog ranking, Ollama and Gemini connectors, streamed responses and citation checks | Test the selected model and confirm legal review of the source material |
 | [Accounts](#accounts-and-chat-history) | Google sign-in alongside email and password | Check the Google provider and test popup sign-in on an authorized domain |
 | [Chat tools](#temporary-chats-edits-and-exports) | Temporary chats, question editing, copying, text downloads and browser PDF printing | Check print layout and test saved-chat edits against a test Firebase project |
+| [Document review](#document-review) | Browser OCR, key passages, clause flags and text comparison | Verify extracted wording against the originals, especially amounts and dates |
 
 ## Current coverage
 
@@ -198,14 +199,41 @@ still accepts guest requests and does not retrieve saved conversations.
   include the questions, answers and source details. They exclude the original
   attachment files. Copies you save remain on your device after chat deletion.
 
+### Document review
+
+Choose **Review or compare documents** on the homepage or **Review files**
+above the chat. Select one document for review or two versions to compare.
+Each file can be up to 4 MiB. Local review works without signing in. When
+signed in, you can also select **Review** beside a saved file. This fetches
+the existing copy from Firestore. Review runs in the browser and does not
+save a new copy, send text to a model or submit a chat message.
+
+- **Summary** selects passages about parties, dates, amounts, obligations
+  and duration. PDF excerpts include page numbers.
+- **Clause flags** highlights matching phrases and questions about renewal,
+  cancellation, penalties, liability, unilateral changes, disputes, restrictions
+  and ownership. The English keyword checks can miss relevant clauses or match
+  exceptions. They do not determine whether terms are enforceable.
+- **Text** displays the extracted text and lets you download it. English OCR
+  runs on PNG and JPEG images and PDF pages with no embedded text. It can miss
+  text inside images on pages that also contain selectable text.
+- **Compare** marks deleted and inserted text, ignoring spacing and formatting.
+  Choose **Swap versions** before comparing to reverse the order. Large changes
+  may display as a complete replacement.
+
+Review covers up to 50 PDF pages and 80,000 characters per file. Check the
+original files for omitted text, scan errors and formatting changes. OCR
+downloads its worker, engine and English language data from the application
+when needed. The guardrails for reviewed legal sources still apply in chat.
+
 ### Chat documents
 
 Signed-in users can drag files into chat or use **Attach**. Sending accepts
-up to three redacted PDFs, DOCX files or UTF-8 TXT files totaling 4 MiB.
+up to three redacted PDF, DOCX, UTF-8 TXT, PNG or JPEG files totaling 4 MiB.
 The browser reads the first 50 PDF pages at most. It sends up to 12,000
 characters shared across attachments with that message for source matching
-and, when selected, model processing. Images and scanned pages have no OCR. The catalog-only
-deployment does not generate document summaries.
+and, when selected, model processing. This includes text recognized by OCR.
+Use **Review files** to inspect a scan before sending it.
 
 For saved chats, **Files** shows the active chat's documents. **View profile → All documents**
 lists every upload for the account. Deletion removes the original and its

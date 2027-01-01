@@ -10,6 +10,12 @@ test('production entry point references bundled assets', async () => {
   }
 })
 
+test('English OCR language data is bundled for same-origin recognition', async () => {
+  const data = Bun.file('dist/ocr/eng.traineddata.gz')
+  expect(data.size).toBeGreaterThan(1000000)
+  expect(Array.from(await data.slice(0,2).bytes())).toEqual([31,139])
+})
+
 test('API routing takes precedence over SPA fallback', () => {
   expect(config.hosting.rewrites[0]).toMatchObject({
     source: '/api/**', run: { serviceId: 'legal-advisor', region: 'asia-south1' }

@@ -39,14 +39,18 @@ export async function addFiles(batch: WriteBatch, user: User, chatId: string, ti
   }
 }
 
-export async function downloadFile(user: User, file: Attachment) {
+export async function readFile(user: User, file: Attachment) {
   const ref = doc(files(user),file.id)
   const parts = await Promise.all(chunks(file.size).map(async index => {
     const part = await getDoc(doc(ref,'parts',index))
     if (!part.exists()) throw new Error()
     return part.data().data.toUint8Array()
   }))
-  const url = URL.createObjectURL(new Blob(parts,{type:'application/octet-stream'}))
+  return new File(parts, file.name, {type:'application/octet-stream'})
+}
+
+export async function downloadFile(user: User, file: Attachment) {
+  const url = URL.createObjectURL(await readFile(user,file))
   const link = document.createElement('a')
   link.href = url
   link.download = file.name

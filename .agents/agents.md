@@ -19,6 +19,7 @@ Read [project context](project%20context.md) before changing hosting. Keep live 
 - **Authentication.** Check email login alongside Google popup cancellation and failure. Use an authorized test domain for end-to-end Google sign-in. Record which paths were tested with mocks.
 - **Chat history.** Check that temporary turns and attachments skip writes. When editing a saved question, verify the original chat and files survive, the new chat has a fresh ID and later questions stay out of the edited context.
 - **Exports.** Check that copied answers and downloaded transcripts preserve citations and review labels. Inspect the print preview for long answers, Unicode and page breaks. Exclude sidebar content, account details and original files.
+- **Document review.** Keep OCR assets on the application origin. Test fictional scans, mixed PDFs and text revisions. Verify additions and removals in both directions and keep local review independent of chat submission and Firestore writes.
 
 ## Product conventions
 

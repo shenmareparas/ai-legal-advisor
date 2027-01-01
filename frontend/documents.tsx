@@ -1,6 +1,22 @@
 import React, {useContext, useEffect, useRef, useState} from 'react'
 import type { User } from 'firebase/auth'
 import type { Attachment } from './files'
+import {createPortal} from 'react-dom'
+
+const ReviewDialog = React.lazy(() => import('./review-dialog'))
+
+export function ReviewButton({initial=[], load, disabled, label='Review files'}:{
+  initial?: File[]; load?:()=>Promise<File>; disabled?:boolean; label?:string
+}) {
+  const [open,setOpen] = useState(false)
+  return <>
+    <button type="button" className="review-trigger" disabled={disabled} aria-haspopup="dialog"
+      onClick={()=>setOpen(true)}>{label}</button>
+    {open && createPortal(<React.Suspense fallback={<p className="loading">Opening review…</p>}>
+      <ReviewDialog initial={initial} load={load} close={()=>setOpen(false)}/>
+    </React.Suspense>, document.body)}
+  </>
+}
 
 export function useDocuments(user: User | null) {
   const [files, setFiles] = useState<Attachment[]>([])
@@ -52,6 +68,7 @@ export function FileList({chatId, turn, busy}: {chatId?: string; turn?: number; 
       <button type="button" disabled={working} onClick={() => act(file,false)} title={'Download '+file.name} aria-label={'Download '+file.name}>
         <Paperclip/><span><b>{file.name}</b><small>{sizeLabel(file.size)} · {chatId === undefined ? file.title : 'Download'}</small></span>
       </button>
+      <ReviewButton label="Review" disabled={busy || working} load={async ()=>(await import('./files')).readFile(user,file)}/>
       {turn === undefined && <button type="button" disabled={busy || working} aria-label={'Delete '+file.name} onClick={() => act(file,true)}>Delete</button>}
     </div>)}
     {error && <p role="alert">{error}</p>}

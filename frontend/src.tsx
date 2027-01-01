@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Documents, FileList, ChatDocuments, Paperclip, sizeLabel, useDocuments } from './documents'
+import { Documents, FileList, ChatDocuments, Paperclip, sizeLabel, useDocuments, ReviewButton } from './documents'
 import { createRoot } from 'react-dom/client'
 import './style.css'
 import { ConnectionPicker, catalog } from './connection'
@@ -226,7 +226,7 @@ const chatFeatures = [
   ['research', 'Check a citation', 'Read the excerpt and review status, then follow the link to the court or legislature that published the source.'],
   ['edit', 'Refine a question', 'Ask a follow-up or edit an earlier question. Editing a saved chat creates a separate conversation and preserves the original.'],
   ['download', 'Take a copy with you', 'Copy an answer with its citations, download the conversation as text or save a PDF from the print dialog.'],
-  ['contract', 'Look up a clause', 'Sign in to attach up to three redacted PDF, DOCX or TXT files totaling 4 MB. Chat uses the text to find relevant sources.'],
+  ['contract', 'Compare documents', 'Review key passages, flag clauses to check and see what changed between two versions. English text recognition works on scans and photos.'],
   ['history', 'Pick up where you left off', 'Search saved questions and replies across devices. Reopen a chat or manage uploaded files from your profile.'],
   ['temporary', 'Keep a chat temporary', 'Chat as a guest or turn on Temporary chat when signed in. Your messages and attachments stay out of saved history.'],
 ]
@@ -242,6 +242,7 @@ function FeatureGuide() {
           <h3>{title}</h3>
           <p>{description}</p>
         </div>)}</div>
+      <ReviewButton label="Review or compare documents"/>
       <div className="source-options">
         <div>
           <h3>Choose your answer source</h3>
@@ -317,7 +318,7 @@ function Landing() {
         ['What happens to a temporary chat?', 'The service still processes your questions and any extracted text. Temporary chats and files are not saved to your account. Leaving the page can clear them. Copies you download or print remain yours.'],
         ['Can I delete saved files and chats?', 'Open a chat to manage its files, or go to View profile → All documents. Removing a file keeps the conversation. Deleting a saved conversation removes its uploads too.'],
         ['Can I use dark mode?', 'Use the theme button in the header to choose light, dark or your device’s setting.'],
-        ['Can I upload a contract?', 'Sign in and attach a redacted PDF, DOCX or TXT file. The chat uses up to 12,000 characters per message to find relevant sources. Scanned images require text recognition first.']
+        ['Can I upload a contract?', 'Review a file in your browser without signing in, or sign in and attach a redacted PDF, DOCX, TXT, PNG or JPEG to chat. Chat sends up to 12,000 characters per message for search and the selected model. Check OCR results against the original.']
       ].map(([q,a])=><FAQItem key={q} question={q} answer={a}/>)}</div>
     </section>
   </main>
@@ -354,8 +355,8 @@ function Chat({ user }: { user: User | null }) {
     if (!list?.length || busy || unsaved) return
     const next = uploads.concat(Array.from(list))
     if (!user) return setFileError('Log in to attach documents.')
-    if (next.some(file => !/\.(pdf|docx|txt)$/i.test(file.name) || !file.size || file.name.length > 255))
-      return setFileError('Choose a non-empty PDF, DOCX or TXT file. Names must be 255 characters or less.')
+    if (next.some(file => !/\.(pdf|docx|txt|png|jpe?g)$/i.test(file.name) || !file.size || file.name.length > 255))
+      return setFileError('Choose a non-empty PDF, DOCX, TXT, PNG or JPEG. Names must be 255 characters or less.')
     if (next.length > 3 || next.reduce((sum,file) => sum + file.size,0) > 4194304)
       return setFileError('Attach up to 3 files totaling 4 MB per message.')
     setFileError('')
@@ -393,9 +394,9 @@ function Chat({ user }: { user: User | null }) {
     if (uploads.length) {
       try {
         const extract = await import('./extract')
-        documentText = await extract.documentText(uploads)
+        documentText = await extract.documentText(uploads, controller.signal, setProgress)
       } catch (error) {
-        setFileError(error instanceof Error ? error.message : 'Could not read the documents.')
+        if (!controller.signal.aborted) setFileError(error instanceof Error ? error.message : 'Could not read the documents.')
         setBusy(false)
         setPending('')
         setDraft(draft)
@@ -507,7 +508,7 @@ function Chat({ user }: { user: User | null }) {
     setOver(false)
     attach(event.dataTransfer.files)
   }}>
-    {over && <div className="drop-zone"><Paperclip/>Drop PDF, DOCX or TXT files here</div>}
+    {over && <div className="drop-zone"><Paperclip/>Drop documents or images here</div>}
     <div className="scrim" aria-hidden="true" onClick={() => setDrawer(false)}/>
     <aside id="sidebar" inert={!expanded} aria-label="Chat sidebar"
       onTouchStart={event => {
@@ -576,6 +577,7 @@ function Chat({ user }: { user: User | null }) {
             setTemporary(!temporary)
           }}><span aria-hidden="true"/>Temporary chat</button>
           : <span>{local ? 'Local temporary chat' : 'Guest chat'}</span>}
+        <ReviewButton initial={uploads} disabled={busy}/>
         {!!turns.length && <ExportChat turns={turns} topic={modes.find(([id]) => id === mode)?.[1] ?? mode} jurisdiction={jurisdiction}/>}
       </div>
       <div className="conversation" aria-live="polite">
@@ -635,7 +637,7 @@ function Chat({ user }: { user: User | null }) {
               }}>×</button></div>)}
             <small>Use redacted files. Up to 12,000 characters are used for search and the selected model.</small>
           </div>}
-          <input ref={picker} type="file" hidden accept=".pdf,.docx,.txt" multiple onChange={e => {
+          <input ref={picker} type="file" hidden accept=".pdf,.docx,.txt,.png,.jpg,.jpeg" multiple onChange={e => {
             attach(e.target.files); e.target.value = ''
           }}/>
           <textarea id="question" rows={1} disabled={busy || unsaved || (full)} placeholder={full ? "Chat full. Start a new chat." : uploads.length ? "Ask about your documents…" : "Ask a legal question…"} maxLength={3000}

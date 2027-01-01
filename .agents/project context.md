@@ -31,6 +31,8 @@ Production resumed on 2026-12-31. The [README](../README.md) describes the curre
 | [Evidence.java](../src/main/java/legal/Evidence.java) | Restrict draft results to catalog titles and check reviewed source IDs and quoted passages before publishing claims |
 | [connection.tsx](../frontend/connection.tsx) and [stream.ts](../frontend/stream.ts) | Select a provider, handle progress and return completed answers |
 | [conversation.ts](../frontend/conversation.ts) and [chat-tools.tsx](../frontend/chat-tools.tsx) | Decide when to save, select earlier turns for edits, and format copies, downloads and print output |
+| [review-dialog.tsx](../frontend/review-dialog.tsx) and [review.ts](../frontend/review.ts) | Local extractive summaries, clause questions, text comparison and downloads |
+| [extract.ts](../frontend/extract.ts) and [ocr.ts](../frontend/ocr.ts) | Shared PDF, DOCX, TXT and image extraction with on-demand English OCR |
 
 ### Request and storage boundaries
 
@@ -45,7 +47,7 @@ Production resumed on 2026-12-31. The [README](../README.md) describes the curre
 - Firebase Hosting serves the React/Vite build. [firebase.json](../firebase.json) applies the API rewrite before the SPA fallback. The root Dockerfile packages only Spring Boot. The public API exposes `GET /api/v1/health` and `POST /api/v1/questions`.
 - frontend/src.tsx handles chat and routing. account.tsx manages Firebase Auth and profiles. history.tsx manages saved conversations. documents.tsx, files.ts and extract.ts handle uploads.
 - Firestore stores users/{uid}/chats/{chatId} and users/{uid}/files/{fileId} with binary chunks under parts. The normal rules are in firestore.rules. Chat writes require a server timestamp and an incrementing revision.
-- Signed-in users can send up to three PDF, DOCX or TXT files totaling 4 MiB. Text extraction runs in the browser. Up to 12,000 characters per message are sent for source matching. No OCR.
+- Signed-in chat accepts three files totaling 4 MiB and sends up to 12,000 extracted characters per message. Standalone review handles one or two files up to 4 MiB each, with a separate limit of 80,000 characters and 50 PDF pages per file. See [document review](../README.md#document-review) for OCR and storage boundaries.
 - The catalog contains unreviewed California and Maharashtra entries. PostgreSQL, Vertex AI explanations and scheduled ingestion are not configured in the deployed service. PROJECT.md includes proposals. See README.md for development details.
 
 ## Deployment and recovery
