@@ -33,8 +33,12 @@ Production resumed on 2026-12-31. The [README](../README.md) describes the curre
 | [conversation.ts](../frontend/conversation.ts) and [chat-tools.tsx](../frontend/chat-tools.tsx) | Decide when to save, select earlier turns for edits, and format copies, downloads and print output |
 | [review-dialog.tsx](../frontend/review-dialog.tsx) and [review.ts](../frontend/review.ts) | Local extractive summaries, clause questions, text comparison and downloads |
 | [extract.ts](../frontend/extract.ts) and [ocr.ts](../frontend/ocr.ts) | Shared PDF, DOCX, TXT and image extraction with on-demand English OCR |
+| [cases.tsx](../frontend/cases.tsx) and [case-data.ts](../frontend/case-data.ts) | Signed-in case workspace, revision checks, record selection, chronological entries, calendar export and lawyer briefs |
 
 ### Request and storage boundaries
+
+- [My cases](../README.md#my-cases) stores private records at `users/{uid}/cases/{caseId}`. The case holds notes, questions, timeline events, tasks and references to chats and files. Changing jurisdiction clears linked IDs. An owner-scoped snapshot supplies in-app reminders. The Records and Lawyer brief tabs read saved chats on demand. Case writes use transactions with revision checks.
+- Before releasing case management, publish the owner-only case match in [firestore.rules](../firestore.rules) separately from Hosting. The historical recovery ruleset predates cases. Never use it to overwrite newer rules.
 
 - Catalog search uses `POST /api/v1/questions`. Provider discovery uses `GET /api/v1/models`. Model requests use `POST /api/v1/questions/stream` and receive newline-delimited JSON with progress frames followed by a result. Incomplete streams should never be persisted as finished answers.
 - The [local Spring profile](../src/main/resources/application-local.properties) binds the API to loopback. Ollama runs on the backend computer at `127.0.0.1:11434`. Cloud Run disables the connector. A deployed browser session cannot connect to a visitor's Ollama installation through this API.

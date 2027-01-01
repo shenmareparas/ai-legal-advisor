@@ -1,0 +1,44 @@
+.case-launch{display:flex;align-items:center;gap:10px;color:var(--green);font-weight:600;padding:10px 14px;border-radius:16px;background:var(--wash);font-size:15px}
+.case-launch span,.case-card b{font-size:12px;color:light-dark(#81401f,#ffd1aa);margin-left:auto}
+.case-dialog{background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:26px;padding:0;margin:auto;width:min(820px,95vw);height:min(810px,92dvh);max-height:95dvh;box-shadow:0 20px 100px #091f1a33;--gutter:clamp(16px,4vw,34px)}
+.case-dialog[open]{display:flex;flex-direction:column;overflow:hidden}
+.case-dialog::backdrop{background:#081e1a99}
+.case-dialog button{color:var(--green);font-size:14px;font-weight:600;padding:9px 12px;border-radius:16px}
+.case-dialog button:hover,.case-tabs [aria-pressed=true],.case-actions button{background:var(--wash)}
+.case-dialog button.primary{background:var(--button);color:var(--card);padding:12px 20px;border-radius:24px;white-space:nowrap}
+.case-head,.case-save,.case-actions,.case-row,.case-tabs{display:flex;align-items:center;gap:10px}
+.case-head,.case-save{padding:18px var(--gutter);justify-content:space-between}
+.case-head h2{font-size:clamp(25px,4vw,36px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.case-head button{flex:none}
+.case-head button:last-child{font-size:24px;line-height:1;padding:8px 12px;background:var(--wash);border-radius:50%}
+.case-tabs{padding:0 var(--gutter) 8px;gap:4px;flex-wrap:wrap}
+.case-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:10px var(--gutter) 24px;overflow-wrap:anywhere}
+.case-body fieldset{border:0;padding:0;margin:0;min-width:0}
+.case-body p{font-size:15px;margin:0 0 18px}
+.case-body h3{font-size:24px;margin:22px 0 12px}
+.case-card,.case-entry,.case-body pre{background:var(--card);border:1px solid var(--line);padding:18px;border-radius:16px;margin:14px 0 0}
+.case-body .case-card{display:grid;gap:6px;width:100%;text-align:left;padding:18px}
+.case-card strong{font-size:19px}
+.case-card span,.case-save{font-size:14px;color:var(--sub);font-weight:400}
+.case-card b{margin:0}
+.case-body label{display:block;font-size:14px;font-weight:600;margin-bottom:16px}
+.case-body :is(input:not([type=checkbox]),select,textarea){display:block;width:100%;min-width:0;font:inherit;font-size:16px;font-weight:400;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:11px 13px;margin-top:6px}
+.case-body textarea:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.case-row{margin:6px 0;justify-content:space-between;flex-wrap:wrap}
+.case-row label{display:flex;align-items:center;gap:10px;flex:1;min-width:120px;margin:0;padding:8px 0}
+.case-row input[type=checkbox]{accent-color:var(--button);width:18px;height:18px;flex:none;margin:0}
+.case-row strong{font-size:14px}
+.case-dialog .case-delete,.case-save [role=alert]{color:light-dark(#953829,#ffb9ac)}
+.case-body pre{font:15px/1.6 Georgia,serif;white-space:pre-wrap}
+.case-actions{flex-wrap:wrap}
+.case-save{background:var(--card)}
+@media(max-width:540px){
+  .case-dialog{border-radius:18px}
+  .case-dialog button{padding:9px;font-size:13px}
+  .case-head,.case-save{padding-block:12px}
+  .case-tabs{gap:2px}
+  .case-entry{padding:12px}
+  .case-head{gap:4px}
+  .case-save span{font-size:13px}
+}
+@media print{.case-dialog::backdrop{background:transparent}}

@@ -1,6 +1,27 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /users/{uid}/cases/{caseId} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function validCase() {
+        let c = request.resource.data;
+        return c.keys().hasOnly(['title','jurisdiction','notes','questions','chatIds','fileIds','events','tasks','updated','revision'])
+          && c.title is string && c.title.size() > 0 && c.title.size() <= 100
+          && c.jurisdiction in ['US-CA','IN-MH']
+          && c.notes is string && c.notes.size() <= 8000
+          && c.questions is string && c.questions.size() <= 4000
+          && c.chatIds is list && c.chatIds.size() <= 100
+          && c.fileIds is list && c.fileIds.size() <= 100
+          && c.events is list && c.events.size() <= 100
+          && c.tasks is list && c.tasks.size() <= 100
+          && c.updated == request.time && c.revision is int;
+      }
+      allow read, delete: if owner();
+      allow create: if owner() && validCase() && request.resource.data.revision == 1;
+      allow update: if owner() && validCase() && request.resource.data.revision == resource.data.revision + 1;
+    }
     match /users/{uid}/files/{fileId} {
       function owner() {
         return request.auth != null && request.auth.uid == uid;

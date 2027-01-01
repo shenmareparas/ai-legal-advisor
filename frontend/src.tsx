@@ -11,6 +11,8 @@ import { Account, AuthForm, Session } from './account'
 import type { SavedChat } from './history'
 import type { User } from 'firebase/auth'
 
+const Cases = React.lazy(() => import('./cases'))
+
 type Source = { title: string; jurisdiction: string; topic: string; url: string; excerpt: string; reviewedOn?: string }
 export type Turn = { question: string; message: string; sources: Source[] }
 const modes = [
@@ -229,6 +231,7 @@ const chatFeatures = [
   ['contract', 'Compare documents', 'Review key passages, flag clauses to check and see what changed between two versions. English text recognition works on scans and photos.'],
   ['history', 'Pick up where you left off', 'Search saved questions and replies across devices. Reopen a chat or manage uploaded files from your profile.'],
   ['temporary', 'Keep a chat temporary', 'Chat as a guest or turn on Temporary chat when signed in. Your messages and attachments stay out of saved history.'],
+  ['scales', 'Prepare a lawyer brief', 'Sign in and open My cases to organize saved chats and evidence, build a timeline, track tasks and export a brief for a lawyer.'],
 ]
 
 function FeatureGuide() {
@@ -487,7 +490,7 @@ function Chat({ user }: { user: User | null }) {
     setDraft('')
   }
   function openChat(chat: SavedChat) {
-    if (!canLeave()) return
+    if (!canLeave()) return false
     reset()
     setConnection(catalog)
     setTemporary(false)
@@ -496,6 +499,7 @@ function Chat({ user }: { user: User | null }) {
     setRecord({id: chat.id, revision: chat.revision})
     setTurns(chat.turns)
     history.replaceState(null, '', '/chat?mode='+chat.mode)
+    return true
   }
   return <Documents.Provider value={documents}><div className="workspace" data-compact={compact} data-open={drawer} onDragOver={event => {
     if (!event.dataTransfer.types.includes('Files')) return
@@ -532,7 +536,7 @@ function Chat({ user }: { user: User | null }) {
       onTouchEnd={event => finishSwipe(event.currentTarget)}
       onTouchCancel={event => finishSwipe(event.currentTarget,true)}
       onKeyDown={event => {
-        if (drawer && event.key === 'Escape' && !event.currentTarget.querySelector('dialog[open]')) setDrawer(false)
+        if (drawer && event.key === 'Escape' && !document.querySelector('dialog[open]')) setDrawer(false)
       }}>
       <div className="sidebar-top">
         <Brand/>
@@ -542,6 +546,9 @@ function Chat({ user }: { user: User | null }) {
       <button className="new" disabled={busy} onClick={() => {if (canLeave()) {reset(); document.getElementById('question')?.focus()}}}>
         <Icon name="plus"/>New chat
       </button>
+      {user && <React.Suspense fallback={null}>
+        <Cases user={user} active={record.id} jurisdiction={jurisdiction} busy={busy} openChat={openChat}/>
+      </React.Suspense>}
       <div className="topic-label">Legal topics</div>
       <nav aria-label="Legal topics" style={{'--topic':modes.findIndex(([id]) => mode === id)} as React.CSSProperties}>{modes.map(([id, label, description]) =>
         <button key={id} title={description} aria-pressed={mode === id} disabled={busy} onClick={() => {

@@ -26,9 +26,13 @@ export function transcript(turns: Turn[], topic: string, jurisdiction: string) {
 }
 
 export function downloadText(text: string) {
+  downloadContent(text, 'legal-advisor-' + new Date().toISOString().slice(0, 10) + '.txt')
+}
+
+export function downloadContent(text:string, filename:string, mime='text/plain') {
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([text], {type: 'text/plain;charset=utf-8'}))
-  link.download = 'legal-advisor-' + new Date().toISOString().slice(0, 10) + '.txt'
+  link.href = URL.createObjectURL(new Blob([text], {type: mime+';charset=utf-8'}))
+  link.download = filename
   document.body.append(link)
   link.click()
   link.remove()

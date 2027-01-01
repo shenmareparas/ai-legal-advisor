@@ -14,6 +14,8 @@ Read [project context](project%20context.md) before changing hosting. Keep live 
 
 ## Feature verification
 
+- **Cases.** Test create, edit, reopen, stale revisions, cross-account denial and deletion in an isolated Firestore emulator. Preserve the original chats and files. Check that briefs only use explicitly linked records from the selected jurisdiction. Keep case and task text out of calendar downloads and automatic model requests.
+
 - **Model selection.** Keep catalog search usable without credentials or a running model. Check the [local API](../README.md#check-the-local-api) for discovery issues. Never silently switch from Ollama to Gemini.
 - **Streaming.** Test fragmented UTF-8, unknown source IDs, mismatched quotes and incomplete replies. Only a completed result should enter history. Stopping a request should restore the draft.
 - **Authentication.** Check email login alongside Google popup cancellation and failure. Use an authorized test domain for end-to-end Google sign-in. Record which paths were tested with mocks.

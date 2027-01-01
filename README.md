@@ -17,6 +17,7 @@ for the latest production rollout.
 | [Accounts](#accounts-and-chat-history) | Google sign-in alongside email and password | Check the Google provider and test popup sign-in on an authorized domain |
 | [Chat tools](#temporary-chats-edits-and-exports) | Temporary chats, question editing, copying, text downloads and browser PDF printing | Check print layout and test saved-chat edits against a test Firebase project |
 | [Document review](#document-review) | Browser OCR, key passages, clause flags and text comparison | Verify extracted wording against the originals, especially amounts and dates |
+| [My cases](#my-cases) | Linked chats and evidence, timelines, tasks, calendar reminders and lawyer briefs | Publish the case access rules separately before rolling out the frontend |
 
 ## Current coverage
 
@@ -198,6 +199,39 @@ still accepts guest requests and does not retrieve saved conversations.
   or opens the browser print dialog for printing or saving a PDF. Exports
   include the questions, answers and source details. They exclude the original
   attachment files. Copies you save remain on your device after chat deletion.
+
+### My cases
+
+Sign in and open **My cases** in the chat sidebar. Choose **New case**, enter
+a title and jurisdiction, and add background, goals and questions for counsel.
+Choose **Save case** after making changes. Notes and linked records are never
+automatically sent to a model.
+
+- **Records** lets you link saved chats and files from the chosen jurisdiction
+  independently. Selecting a chat does not include its uploads. Open a linked
+  chat or review a document without copying its contents into the case.
+- **Timeline** orders events by the dates you enter. **Tasks** shows open,
+  overdue and completed items. The sidebar counts tasks due today or earlier
+  using the device’s local date. Confirm dates yourself. The app does not
+  calculate legal deadlines.
+- **Add to calendar** downloads an all-day ICS event with a generic title
+  and a reminder request one day before the date. Import it into a calendar
+  that supports reminders. It contains no case name or task description.
+  Changes and deletions do not sync to imported events.
+- **Lawyer brief** previews the notes, timeline, evidence names, questions,
+  tasks, first question from each linked chat and source links. Review it before
+  downloading text or printing to PDF. Original files and chat replies are
+  excluded. Exported copies remain on your device.
+
+Deleting a case removes its notes, links, events and tasks. Original chats and
+documents remain in the account. If an original is deleted, its unavailable
+link can be removed from the case. Each case supports 100 items per category.
+
+**Release prerequisite.** The [Firestore rules](firestore.rules) must allow
+owner-only access to `users/{uid}/cases/{caseId}`. The Hosting workflow does
+not publish rules. Test updates in an emulator or isolated Firebase project
+before publishing the rules separately. Local development also needs a
+Firebase project with those rules to save cases.
 
 ### Document review
 
